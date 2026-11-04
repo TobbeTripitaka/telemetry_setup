@@ -15,9 +15,9 @@ Harvest, measured against the Pegasus Harvester application (see docs/DESIGN.md)
 
 Layout
 - One seismic tree, same locally (`/home/<account>/data/Nanometrics`, created by
-  the installer) and in Dropbox (`tele/<computer>/Nanometrics`): year, network,
+  the installer) and in Dropbox (`tele/<station>/Nanometrics`): year, network,
   station, channel, plus `logs/` and `soh/`. No per-recorder folder.
-- Receipts and run logs are in `tele/<computer>/tele_logfiles/` (`harvest/` for the
+- Receipts and run logs are in `tele/<station>/tele_logfiles/` (`harvest/` for the
   per-day receipts).
 
 Installer
@@ -26,6 +26,8 @@ Installer
   (the old keys are ignored if present). `station=` is only the key for the Dropbox
   folder and local state, independent of the computer name. `LOCATION` is the free
   label, for example "Mt Strathcona CAD4".
+- No password is changed: `OPERATOR_PASSWORD` is ignored and the installation email
+  no longer lists a password.
 - The internet check accepts any answer from github.com, archive.ubuntu.com or
   Dropbox and shows curl's error if all fail.
 

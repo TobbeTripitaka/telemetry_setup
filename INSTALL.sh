@@ -144,14 +144,14 @@ parse_setup() {
         [[ $key =~ ^([A-Z][A-Z0-9_]*|station)$ && -z ${SETUP[$key]+yes} ]] ||
             fail 'Invalid or duplicate setup key'
         case "$key" in
-          COMPUTER_NAME|RENAME_FROM|RENAME_FROM_USER)
-            : ;;  # Obsolete and ignored: the computer is never renamed.
+          COMPUTER_NAME|RENAME_FROM|RENAME_FROM_USER|OPERATOR_PASSWORD)
+            : ;;  # Obsolete and ignored: neither the computer name nor the password is changed.
           station|DROPBOX_ROOT|RCLONE_REMOTE|RCLONE_CONFIG_FILE|DROPBOX_TOKEN_JSON|\
           EMAIL_FROM|EMAIL_TO|EMAIL_PASSWORD|RECORDER_DEVICE|RECORDER_SERIAL|SOURCES_JSON|\
           HARVESTER_DEB|HARVESTER_URL|HARVESTER_SHA256|PEGASUS_BIN|\
           OPERATOR_USER|TAILSCALE_AUTH_KEY|ENABLE_VNC|VNC_PASSWORD|\
           STARLINK_ADDRESS|STARLINK_SNOW_MELT|EMERGENCY_SECONDS|DISABLE_SLEEP|\
-          SYSTEM_UPGRADE|DISABLE_AUTO_UPDATES|OPERATOR_PASSWORD|AUTOLOGIN|LOCAL_DATA|REBOOT_AFTER|DNS_BACKUP|LOCATION|RUN_LIMIT_SECONDS|START_DATE|INSTALL_EMAIL_DETAILS|\
+          SYSTEM_UPGRADE|DISABLE_AUTO_UPDATES|AUTOLOGIN|LOCAL_DATA|REBOOT_AFTER|DNS_BACKUP|LOCATION|RUN_LIMIT_SECONDS|START_DATE|INSTALL_EMAIL_DETAILS|\
           EXECUTE|HARVEST_BUDGET_SECONDS|MAINTENANCE_IDLE_SECONDS|RETAIN_LAST_BATCH|NETWORK_WAIT_SECONDS|\
           UPLOAD_TEST|EMAIL_TEST) ;;
           *) fail "Unknown setup key: $key" ;;
@@ -361,9 +361,6 @@ validate_setup() {
     LOCATION=$(get LOCATION)
     [[ -z $LOCATION ]] || valid_location "$LOCATION" ||
         fail 'LOCATION: up to 60 plain characters (letters, digits, space and . , _ - ( ) / only), for example "Mt Strathcona CAD4"'
-    OPERATOR_PASSWORD=$(get OPERATOR_PASSWORD)
-    [[ -z $OPERATOR_PASSWORD || $OPERATOR_PASSWORD =~ ^[^[:space:]:]{6,64}$ ]] ||
-        fail 'OPERATOR_PASSWORD: 6-64 visible characters, no spaces and no colon'
     LOCAL_DATA_VALUE=$(get LOCAL_DATA)
     if [[ -z $LOCAL_DATA_VALUE ]]; then
         [[ $(get RETAIN_LAST_BATCH yes) == no ]] && LOCAL_DATA_VALUE=clean || LOCAL_DATA_VALUE=keep
@@ -552,20 +549,7 @@ check_harvester_version() {
         fail "The native Harvester did not report a version; run: $BIN version -all"
 }
 set_operator_account() {
-    if [[ -n $OPERATOR_PASSWORD ]]; then
-        # printf is a shell builtin, so the password never appears in a process list.
-        # A password-quality complaint (for example "contains the user name") is a
-        # warning only: root may set any password, and the password is set.
-        printf '%s:%s\n' "$USER_NAME" "$OPERATOR_PASSWORD" | chpasswd 2>"$WORK/chpasswd.err" ||
-            { cat "$WORK/chpasswd.err" >&2; fail "Could not set the password for $USER_NAME"; }
-        if grep -q 'BAD PASSWORD' "$WORK/chpasswd.err" 2>/dev/null; then
-            say 'Note: Ubuntu rates this password as weak, but it was set as requested.'
-            note WARN "Password for $USER_NAME is set, but Ubuntu rates it as weak (consider a stronger one)"
-        else
-            cat "$WORK/chpasswd.err" >&2
-        fi
-        note OK "Password for account $USER_NAME was changed"
-    fi
+    # The account password is never changed by the installer.
     # Maintenance by SSH/VNC needs sudo with the account's own password. The TELE
     # services themselves run as root under systemd and never use sudo.
     usermod -aG sudo "$USER_NAME"
@@ -853,12 +837,10 @@ installation_details() {
     # One place for what the technician needs to know about this unit. It goes
     # only into the installation email (INSTALL_EMAIL_DETAILS=no turns it off).
     [[ $(get INSTALL_EMAIL_DETAILS yes) == yes ]] || return 0
-    local ts_ip pw
+    local ts_ip
     ts_ip=$(timeout 20 tailscale ip -4 2>/dev/null | head -n1 || true)
-    pw=${OPERATOR_PASSWORD:-}
-    [[ -n $pw ]] || pw='(not changed by the installer)'
-    printf 'Station:   %s\nLocation:  %s\nComputer:  %s\nAccount:   %s\nPassword:  %s\nTailscale: %s\nRevision:  %s\n' \
-        "$(get station)" "${LOCATION:-not set}" "$(hostname)" "$USER_NAME" "$pw" "${ts_ip:-not online}" "${SHA:0:7}"
+    printf 'Station:   %s\nLocation:  %s\nComputer:  %s\nAccount:   %s\nTailscale: %s\nRevision:  %s\n' \
+        "$(get station)" "${LOCATION:-not set}" "$(hostname)" "$USER_NAME" "${ts_ip:-not online}" "${SHA:0:7}"
     [[ -z $ts_ip ]] || printf 'Log in:    ssh %s@%s\n' "$USER_NAME" "$ts_ip"
 }
 check_starlink() {
@@ -919,7 +901,7 @@ main() {
         say '2. Install bootstrap tools, fetch one Git revision (or verify the bundle), validate private setup.'
         say '3. Update Ubuntu/snaps once; turn off automatic apt/snap updates for field boots.'
         say '3b. Install dependencies, pinned rclone/grpcurl and approved Harvester.'
-        say '4. Set the account password, automatic login, no lock screen, UTC/NTP, optional sleep masks and SSH.'
+        say '4. Set automatic login, no lock screen, UTC/NTP, optional sleep masks and SSH.'
         say '5. Install/enroll Tailscale with SSH enabled.'
         say '6. Back up private settings, deploy release, write configuration/profiles.'
         say '7. Install VNC and inactive systemd power-protection units.'

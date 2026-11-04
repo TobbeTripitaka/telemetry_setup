@@ -64,7 +64,7 @@ quarantine_batch() {
 }
 
 upload_batch() {
-    local batch=$1 day force temp started=$SECONDS files_count size_bytes
+    local batch=$1 day force temp started=$SECONDS files_count size_bytes export_s t_up t_check
     local verify=$batch/dropbox.sum receipts=$batch/receipt-out
     if ! validate_batch "$batch"; then
         # A damaged batch must never block this recorder for good: set it aside
@@ -75,6 +75,7 @@ upload_batch() {
     fi
     day=$(jq -r .day "$batch/meta.json")
     force=$(jq -r .force "$batch/meta.json")
+    export_s=$(jq -r '.export_s // 0' "$batch/meta.json")
     local -a flags=(--checksum)
     [[ $force != yes ]] || flags=(--ignore-times)
     # An acknowledgment belongs to the destination actually verified, not just a day.
@@ -84,8 +85,10 @@ upload_batch() {
         log "Nothing to upload for $day (the recorder holds no files for this day)"
     else
         log "Uploading/verifying $day force=$force"
+        t_up=$SECONDS
         cloud copy "$batch/files" "$REMOTE_DATA" --no-traverse "${flags[@]}" \
             >>"$LOG_FILE" 2>&1 || return 1
+        t_check=$SECONDS
         cloud check "$verify" "$REMOTE_DATA" --checkfile Dropbox --one-way \
             >>"$LOG_FILE" 2>&1 || return 1
         # Small remote receipts (one transfer: every round trip is slow on a patchy
@@ -104,7 +107,7 @@ upload_batch() {
     # How many files/MiB and how long: tells a slow link from a big day.
     files_count=$(find "$batch/files" -type f | wc -l)
     size_bytes=$(du -sb "$batch/files" | cut -f1)
-    log "Verified in Dropbox: $day ($(count_file_kinds "$batch/files"); $((size_bytes / 1048576)) MiB, $((SECONDS - started)) s)"
+    log "Verified in Dropbox: $day ($(count_file_kinds "$batch/files"); $((size_bytes / 1048576)) MiB; export ${export_s} s, upload $(( ${t_check:-$SECONDS} - ${t_up:-$SECONDS} )) s, verify and receipts $(( SECONDS - ${t_check:-$SECONDS} )) s)"
     : "$files_count"
     retain_or_remove_batch "$batch" || return 1
 }

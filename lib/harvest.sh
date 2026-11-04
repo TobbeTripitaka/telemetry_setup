@@ -96,7 +96,7 @@ merge_soh_for_day() {
 
 harvest_day() {
     local start=$1 end=$2 request=$3 force=$4 remaining=$5
-    local day year jday work
+    local day year jday work t0=$SECONDS
     day=$(date -u -d "@$start" +%F) || return 1
     year=$(date -u -d "@$start" +%Y) jday=$(date -u -d "@$start" +%j)
     work=$(mktemp -d "$SPOOL/.partial-$day.XXXXXX") || return 1
@@ -122,8 +122,9 @@ harvest_day() {
     jq -n --arg day "$day" --arg recorder "$RECORDER_SERIAL" --arg request "$request" \
         --arg force "$force" --argjson start "$start" --argjson end "$end" \
         --argjson closed "$(( end <= (now / 86400) * 86400 ? 1 : 0 ))" \
+        --argjson export_s "$((SECONDS - t0))" \
         '{schema:1,day:$day,recorder:$recorder,request:$request,force:$force,
-          start:$start,end:$end,closed:$closed}' >"$work/meta.json" || return 1
+          start:$start,end:$end,closed:$closed,export_s:$export_s}' >"$work/meta.json" || return 1
     (cd "$work" && sha256sum meta.json dropbox.sum >READY) || return 1
     sync -f "$work" || return 1
     [[ ! -e $SPOOL/$day ]] || { die "Pending day already exists: $day"; return 1; }

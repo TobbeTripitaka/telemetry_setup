@@ -55,13 +55,13 @@ test_run_without_sudo_is_a_clean_error() {
     grep -q 'Run with sudo' "$BASE/nosudo"
     ! grep -q 'Permission denied' "$BASE/nosudo"
 }
-test_installation_details_lists_name_password_location() {
+test_installation_details_lists_name_location_and_no_password() {
     source "$ROOT/INSTALL.sh"
-    declare -gA SETUP=([station]=cad1); USER_NAME=cad1 OPERATOR_PASSWORD=mypassword1 LOCATION="Carey Ntk" SHA=abcdef0123456789
+    declare -gA SETUP=([station]=cad1); USER_NAME=cad1 LOCATION="Carey Ntk" SHA=abcdef0123456789
     tailscale() { echo 100.1.2.3; }
     timeout() { shift; "$@"; }
     local text; text=$(installation_details)
-    [[ $text == *'Station:   cad1'* && $text == *'Location:  Carey Ntk'* && $text == *'Password:  mypassword1'* ]]
+    [[ $text == *'Station:   cad1'* && $text == *'Location:  Carey Ntk'* && $text != *'Password'* ]]
     [[ $text == *'Log in:    ssh cad1@100.1.2.3'* && $text == *'Revision:  abcdef0'* ]]
     SETUP[INSTALL_EMAIL_DETAILS]=no
     [[ -z $(installation_details) ]]
@@ -167,18 +167,6 @@ test_half_a_recorder_pin_is_rejected() {
     set +e; (set -e; validate_setup) >/dev/null 2>&1; local rc=$?; set -e
     [[ $rc != 0 ]]
 }
-test_operator_password_rules() {
-    local pw
-    for pw in 'short' 'has space1' 'has:colon1'; do
-        setup_validation
-        SETUP[OPERATOR_PASSWORD]=$pw
-        set +e; (set -e; validate_setup) >/dev/null 2>&1; local rc=$?; set -e
-        [[ $rc != 0 ]] || return 1
-    done
-    setup_validation
-    SETUP[OPERATOR_PASSWORD]=tele99
-    validate_setup
-}
 test_obsolete_rename_keys_are_ignored() {
     printf 'station=bench01\nCOMPUTER_NAME=x\nRENAME_FROM=y\nRENAME_FROM_USER=z\n' >"$BASE/obsolete.conf"
     chmod 600 "$BASE/obsolete.conf"
@@ -234,7 +222,7 @@ test_account_password_and_autologin_configuration() {
     mkdir -p "$GDM_DIR" "$HOME_BASE/tele9"
     printf '[daemon]\n#AutomaticLoginEnable = true\n#AutomaticLogin = old\nWaylandEnable=false\n' >"$GDM_DIR/custom.conf"
     printf '127.0.0.1 localhost\n127.0.1.1 oldname\n' >"$HOSTS_FILE"
-    USER_NAME=tele9 OPERATOR_PASSWORD=tele99
+    USER_NAME=tele9
     declare -gA SETUP=()
     local calls="$BASE/acct-calls"
     hostnamectl() { echo "hostnamectl $*" >>"$calls"; }
@@ -242,14 +230,14 @@ test_account_password_and_autologin_configuration() {
     getent() { echo "tele9:x:1000:1000::/home/tele9:/bin/bash"; }
     useradd() { echo "useradd $*" >>"$calls"; }
     usermod() { echo "usermod $*" >>"$calls"; }
-    chpasswd() { cat >>"$calls"; }
+    chpasswd() { echo "chpasswd $*" >>"$calls"; }
     dconf() { echo "dconf $*" >>"$calls"; }
     chown() { :; }
     install() { if [[ $1 == -d && $2 == -o ]]; then command install -d -m 700 "${@:7}"; else command install "$@"; fi; }
     set_operator_account
     set_autologin
     ! grep -q 'hostnamectl set-hostname\|useradd' "$calls"
-    grep -qx 'tele9:tele99' "$calls"
+    ! grep -q 'chpasswd' "$calls"
     grep -q 'usermod -aG sudo tele9' "$calls"
     grep -qx '127.0.1.1 oldname' "$HOSTS_FILE"
     grep -qx 'AutomaticLoginEnable=true' "$GDM_DIR/custom.conf"
@@ -462,7 +450,6 @@ setup_validation() {
     WORK="$BASE/validation-$BASHPID"
     mkdir -p "$WORK"
     SETUP[station]=bench01
-    SETUP[OPERATOR_PASSWORD]='test-only-pw'
     CONFIG="$BASE/cfg/setup.conf"; mkdir -p "$BASE/cfg"; touch "$CONFIG"
     SETUP[DROPBOX_ROOT]='/Research Team/Project'
     SETUP[EMAIL_FROM]=station@example.com

@@ -19,7 +19,7 @@ One folder per computer, made on your own computer (Mac or Linux), never on the
 station. It contains the committed code, the filled setup file (passwords), the
 Nanometrics `.deb` and a checksum list.
 
-1. Copy `credentials.example.txt` to `<computer>.conf` and fill in every
+1. Copy `credentials.example.txt` to `<station>.conf` and fill in every
    `REPLACE_WITH` value. The file explains Dropbox (token), Gmail (app password) and
    Tailscale (auth key). `station=` is a short station name, for example `cad4`; it
    selects the Dropbox folder. The computer is never renamed and keeps its login
@@ -40,8 +40,7 @@ scripts/make-bundle.sh --setup tele2.conf --deb pegasus-harvester_2.3.27_amd64.d
 1. Checks the setup file and the internet connection.
 2. Installs packages, the Nanometrics Harvester (checksum verified), rclone, mosh
    and Tailscale; turns automatic updates off.
-3. Sets the password of the technician account, automatic login without a password,
-   UTC, backup DNS servers, and creates `/home/<account>/data/Nanometrics`.
+3. Sets automatic login without a password, UTC, backup DNS servers, and creates `/home/<account>/data/Nanometrics`.
 4. Installs TELE to `/opt/tele/current` with its settings in `/etc/tele`, the
    systemd service, the emergency timer and the `tele-maintenance` command.
 5. Tests the Dropbox upload and the email, writes `INSTALL-REPORT.txt` and restarts
@@ -51,7 +50,7 @@ scripts/make-bundle.sh --setup tele2.conf --deb pegasus-harvester_2.3.27_amd64.d
 
 ## Settings in Dropbox
 
-The station reads `tele/<computer>/config.txt` at every wake. Useful keys:
+The station reads `tele/<station>/config.txt` at every wake. Useful keys:
 
 | Key | Meaning |
 |---|---|
@@ -91,8 +90,8 @@ sudo /opt/tele/current/tele.sh --once      # one real run, does not power off
 ```
 
 Per-day line in the run log: `Verified in Dropbox: 2024-03-01 (data 3, logs 1, soh 28, other 0;
-40 MiB, 30 s)`. `soh 0` is normal for days before the recorder's SOH volume starts.
-Logs are in `/var/log/tele/<computer>/` and in Dropbox `tele_logfiles/`; one receipt
+40 MiB; export 12 s, upload 25 s, verify and receipts 3 s)`. `soh 0` is normal for days before the recorder's SOH volume starts.
+Logs are in `/var/log/tele/<station>/` and in Dropbox `tele_logfiles/`; one receipt
 per day (`json`, `dropbox.sum`, `harvest.log`) is in `tele_logfiles/harvest/`.
 
 ## BIOS wake-up and the USB relay

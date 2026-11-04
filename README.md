@@ -30,7 +30,7 @@ Pegasus Harvester application, so network and station codes come from the record
 and redeployments need no setting:
 
 ```text
-Dropbox: <dropbox_root>/tele/<computer>/            Local: /home/<account>/data/Nanometrics/
+Dropbox: <dropbox_root>/tele/<station>/            Local: /home/<account>/data/Nanometrics/
   config.txt                  (your instructions to this computer)
   Nanometrics/
     2024/Z9/DMT5/HHE.D/Z9.DMT5..HHE.D.2024.061      waveforms, one file per channel and UTC day

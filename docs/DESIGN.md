@@ -11,7 +11,7 @@
   their own budgets inside the run limit.
 - **Truth about progress:** a day is recorded as done only after its files are
   verified by Dropbox content hash. Complete exports waiting for upload stay in
-  `/var/lib/tele/<computer>/sources/<serial>/pending` and are retried at every run,
+  `/var/lib/tele/<station>/sources/<serial>/pending` and are retried at every run,
   also without the recorder connected.
 - **Data volume:** about 40 to 50 MB per day; the recorder holds years.
 

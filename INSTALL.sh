@@ -295,6 +295,16 @@ require_internet() {
     # any of these servers proves the connection (a proxy or captive portal may
     # refuse one request type or one site, so one refusal is not "no internet").
     local try url last='' err
+    # A fresh Ubuntu install may not have curl yet: install it first (apt needs only
+    # the archive server, so this also works when github or Dropbox are unreachable).
+    if ! command -v curl >/dev/null 2>&1; then
+        say 'curl is not installed yet: installing it first.'
+        apt_run 900 update || true
+        apt_install ca-certificates curl ||
+            fail 'curl is missing and could not be installed: no connection to archive.ubuntu.com?
+  Connect the cable or Wi-Fi (or power up Starlink and wait a few minutes), then rerun.
+  To find the cause, run:  ping -c 2 1.1.1.1   and   resolvectl status'
+    fi
     for try in 1 2 3 4 5 6; do
         for url in https://github.com https://archive.ubuntu.com https://api.dropboxapi.com; do
             if err=$(curl --silent --show-error --output /dev/null --connect-timeout 15 --max-time 25 \

@@ -18,6 +18,16 @@ test_no_internet_stops_early_with_instructions() {
     grep -q 'resolvectl' "$BASE/net"
     bash -c 'source "$1/INSTALL.sh"; curl() { return 0; }; require_internet' _ "$ROOT"
 }
+test_missing_curl_is_installed_first() {
+    # Fresh Ubuntu without curl: require_internet installs it, then continues.
+    bash -c 'source "$1/INSTALL.sh"; LOGF=$2
+        apt_run() { echo "apt_run $*" >>"$LOGF"; }
+        apt_install() { echo "apt_install $*" >>"$LOGF"; curl() { return 0; }; }
+        command() { if [[ $1 == -v && $2 == curl ]]; then declare -F curl >/dev/null; else builtin command "$@"; fi; }
+        require_internet' _ "$ROOT" "$BASE/nocurl" >"$BASE/nocurl.out" 2>&1
+    grep -q 'apt_install ca-certificates curl' "$BASE/nocurl"
+    grep -q 'curl is not installed yet' "$BASE/nocurl.out"
+}
 test_report_for_success_and_failure() {
     source "$ROOT/INSTALL.sh"
     REPORT_NOTES="$BASE/notes"; REPORT_FILE="$BASE/report.txt"; BUNDLE=no

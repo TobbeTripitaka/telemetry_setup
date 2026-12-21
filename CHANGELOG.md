@@ -2,6 +2,10 @@
 
 ## 4.2.0 (November 2026)
 
+Installer
+- A fresh Ubuntu without curl no longer stops at the internet check: curl is installed
+  first (the check used it before the package step).
+
 Harvest, measured against the Pegasus Harvester application (see docs/DESIGN.md)
 - Files are written without extension (`-ext=0`), exactly as the application does.
 - State-of-health is now collected. The native time window silently returned no SOH

@@ -34,13 +34,20 @@ snapshot_log() {
     while IFS= read -r -d '' file; do
         cp -- "$file" "$snapshots/" || return 1
     done < <(find "$LOG_ROOT" -maxdepth 1 -type f \
-        \( -name '*.log' -o -name '*.txt' -o -name '*.json' \) -print0)
+        \( -name '*.log' -o -name '*.txt' -o -name '*.json' -o -name uploaded.csv \) -print0)
     # Outbound logs from previous offline runs are retried as well.
     cloud copy "$snapshots" "$REMOTE_BASE/tele_logfiles" --checksum >>"$LOG_FILE" 2>&1 || return 1
     cloud check "$snapshots" "$REMOTE_BASE/tele_logfiles" --one-way >>"$LOG_FILE" 2>&1 || return 1
     # Only verified copies are pruned; keep local source logs for the last 30 days.
     find "$snapshots" -type f -delete
-    find "$LOG_ROOT" -maxdepth 1 -type f -mtime +30 -delete
+    find "$LOG_ROOT" -maxdepth 1 -type f -mtime +30 ! -name uploaded.csv -delete
+    # Day receipts waiting from this and earlier runs: one transfer, then removed.
+    local outbox="$LOG_ROOT/.receipts-outbox"
+    if [[ -n $(find "$outbox" -type f -print -quit 2>/dev/null) ]]; then
+        cloud copy "$outbox" "$REMOTE_BASE/tele_logfiles/harvest" --checksum >>"$LOG_FILE" 2>&1 || return 1
+        cloud check "$outbox" "$REMOTE_BASE/tele_logfiles/harvest" --one-way >>"$LOG_FILE" 2>&1 || return 1
+        find "$outbox" -type f -delete
+    fi
 }
 
 send_notification() {

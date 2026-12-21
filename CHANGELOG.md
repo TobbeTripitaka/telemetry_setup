@@ -2,6 +2,15 @@
 
 ## 4.2.0 (November 2026)
 
+Upload speed (measured on Starlink, 24 Mbit/s up)
+- rclone now uses `--disable-http2` and 8 transfers. With HTTP/2 all transfers shared one
+  TCP connection to Dropbox and gave 0.4 MiB/s however many were started; separate
+  connections gave 1.6 MiB/s on the same link.
+- Day receipts wait in a local outbox and are sent once at the end of the run with the
+  logs, instead of one extra transfer per day.
+- New `uploaded.csv` in the log folder (copied to Dropbox `tele_logfiles/`): one line per
+  verified day with files, MiB, kinds and the export, upload and verify seconds.
+
 Installer
 - A fresh Ubuntu without curl no longer stops at the internet check: curl is installed
   first (the check used it before the package step).

@@ -63,9 +63,19 @@ quarantine_batch() {
     return 0
 }
 
+ledger_add() {
+    # One line per verified day in $LOG_ROOT/uploaded.csv (copied to Dropbox
+    # tele_logfiles/ with the run logs): the plain record of what has been uploaded.
+    local file=$LOG_ROOT/uploaded.csv kinds
+    kinds=$(sed 's/, /;/g; s/ /=/g' <<<"$4")
+    [[ -s $file ]] || echo 'verified_utc,day,files,mib,kinds,export_s,upload_s,verify_s,run' >"$file" || return 1
+    printf '%s,%s,%s,%s,%s,%s,%s,%s,%s\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$1" "$2" "$3" "$kinds" \
+        "$5" "$6" "$7" "${RUN_ID:-}" >>"$file"
+}
+
 upload_batch() {
     local batch=$1 day force temp started=$SECONDS files_count size_bytes export_s t_up t_check
-    local verify=$batch/dropbox.sum receipts=$batch/receipt-out
+    local verify=$batch/dropbox.sum receipts=$LOG_ROOT/.receipts-outbox
     if ! validate_batch "$batch"; then
         # A damaged batch must never block this recorder for good: set it aside
         # (kept for inspection) so the day is exported again at the next run.
@@ -91,14 +101,12 @@ upload_batch() {
         t_check=$SECONDS
         cloud check "$verify" "$REMOTE_DATA" --checkfile Dropbox --one-way \
             >>"$LOG_FILE" 2>&1 || return 1
-        # Small remote receipts (one transfer: every round trip is slow on a patchy
-        # link) next to the Nanometrics tree: <computer>/tele_logfiles/harvest/.
-        rm -rf -- "$receipts" && mkdir "$receipts" || return 1
+        # Receipts are only copied to a local outbox here and sent to Dropbox once at
+        # the end of the run with the logs (one transfer instead of one per day).
+        mkdir -p "$receipts" || return 1
         cp -- "$batch/receipt.json" "$receipts/$day.json" || return 1
         cp -- "$verify" "$receipts/$day.dropbox.sum" || return 1
         [[ ! -f $batch/harvest.log ]] || cp -- "$batch/harvest.log" "$receipts/$day.harvest.log" || return 1
-        cloud copy "$receipts" "$REMOTE_BASE/tele_logfiles/harvest" \
-            --no-traverse --checksum >>"$LOG_FILE" 2>&1 || return 1
     fi
     # The acknowledgment is the LAST correctness-changing action.
     temp=$(mktemp "$VERIFIED/.$day.XXXXXX") || return 1
@@ -108,7 +116,8 @@ upload_batch() {
     files_count=$(find "$batch/files" -type f | wc -l)
     size_bytes=$(du -sb "$batch/files" | cut -f1)
     log "Verified in Dropbox: $day ($(count_file_kinds "$batch/files"); $((size_bytes / 1048576)) MiB; export ${export_s} s, upload $(( ${t_check:-$SECONDS} - ${t_up:-$SECONDS} )) s, verify and receipts $(( SECONDS - ${t_check:-$SECONDS} )) s)"
-    : "$files_count"
+    ledger_add "$day" "$files_count" "$((size_bytes / 1048576))" "$(count_file_kinds "$batch/files")" \
+        "$export_s" "$(( ${t_check:-$SECONDS} - ${t_up:-$SECONDS} ))" "$(( SECONDS - ${t_check:-$SECONDS} ))" || true
     retain_or_remove_batch "$batch" || return 1
 }
 

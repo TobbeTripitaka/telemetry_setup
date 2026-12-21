@@ -32,7 +32,7 @@ cloud() {
     if [[ $FAULT == copy && $1 == copy ]]; then return 9; fi
     if [[ $FAULT == flaky && $1 == copy && ! -e $STATE_ROOT/flaky-done ]]; then : >"$STATE_ROOT/flaky-done"; return 9; fi
     if [[ $FAULT == check && $1 == check && $3 == "$REMOTE_DATA" ]]; then return 9; fi
-    if [[ $FAULT == receipt && $1 == copy && $2 == *receipt-out* ]]; then return 9; fi
+    if [[ $FAULT == receipt && $1 == copy && $2 == *.receipts-outbox* ]]; then return 9; fi
     timeout -k 1 10 rclone --config /dev/null "$@" --retries 1 --low-level-retries 1 \
         --log-level ERROR
 }
@@ -179,8 +179,11 @@ test_success_roundtrip() {
     # Same seismic layout in Dropbox and in the local archive.
     [[ -f $REMOTE_DATA/2025/XX/TEST/BHZ.D/XX.TEST..BHZ.D.2025.001 ]]
     [[ -f $LOCAL_ARCHIVE/2025/XX/TEST/BHZ.D/XX.TEST..BHZ.D.2025.001 ]]
-    # Receipts sit in <computer>/tele_logfiles/harvest, next to Nanometrics/.
-    [[ -f $REMOTE_BASE/tele_logfiles/harvest/2025-01-01.json ]]
+    # Receipts wait in a local outbox and go to <computer>/tele_logfiles/harvest at the
+    # end of the run, next to Nanometrics/.
+    [[ -f $LOG_ROOT/.receipts-outbox/2025-01-01.json ]]
+    snapshot_log
+    [[ -f $REMOTE_BASE/tele_logfiles/harvest/2025-01-01.json && ! -e $LOG_ROOT/.receipts-outbox/2025-01-01.json ]]
 }
 test_failed_harvest_not_ready() {
     export MOCK_HARVEST_MODE=fail
@@ -231,11 +234,35 @@ test_retry_after_failed_verification() {
     drain_pending
     [[ -f $VERIFIED/2025-01-01.json ]]
 }
-test_failed_receipt_retains_pending() {
+test_failed_receipt_upload_keeps_outbox_for_the_next_run() {
     batch
     FAULT=receipt
-    expect_failure upload_batch "$SPOOL/2025-01-01"
-    [[ -d $SPOOL/2025-01-01 && ! -f $VERIFIED/2025-01-01.json ]]
+    upload_batch "$SPOOL/2025-01-01"
+    [[ -f $VERIFIED/2025-01-01.json && -f $LOG_ROOT/.receipts-outbox/2025-01-01.json ]]
+    expect_failure snapshot_log
+    [[ -f $LOG_ROOT/.receipts-outbox/2025-01-01.json ]]
+    FAULT=none
+    snapshot_log
+    [[ ! -e $LOG_ROOT/.receipts-outbox/2025-01-01.json ]]
+    [[ -f $REMOTE_BASE/tele_logfiles/harvest/2025-01-01.json ]]
+}
+test_uploaded_ledger_has_one_line_per_verified_day() {
+    batch
+    upload_batch "$SPOOL/2025-01-01"
+    [[ $(sed -n 1p "$LOG_ROOT/uploaded.csv") == verified_utc,day,files,mib,kinds,export_s,upload_s,verify_s,run ]]
+    grep -q ',2025-01-01,.*,data=1;logs=0;soh=0;other=0,' "$LOG_ROOT/uploaded.csv"
+    snapshot_log
+    [[ -f $REMOTE_BASE/tele_logfiles/uploaded.csv ]]
+    [[ -f $LOG_ROOT/uploaded.csv ]]
+}
+test_uploads_use_separate_connections() {
+    local flags
+    flags=$(declare -f cloud)
+    unset -f cloud
+    source "$ROOT/lib/common.sh"
+    declare -f cloud | grep -q -- '--disable-http2'
+    declare -f cloud | grep -q -- '--transfers 8'
+    eval "$flags"
 }
 test_pending_retry_without_recorder() {
     batch

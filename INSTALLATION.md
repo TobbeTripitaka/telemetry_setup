@@ -93,6 +93,8 @@ Per-day line in the run log: `Verified in Dropbox: 2024-03-01 (data 3, logs 1, s
 40 MiB; export 12 s, upload 25 s, verify and receipts 3 s)`. `soh 0` is normal for days before the recorder's SOH volume starts.
 Logs are in `/var/log/tele/<station>/` and in Dropbox `tele_logfiles/`; one receipt
 per day (`json`, `dropbox.sum`, `harvest.log`) is in `tele_logfiles/harvest/`.
+`uploaded.csv` (same two places) has one line per verified day: the record of what has
+been uploaded, with files, MiB and the export, upload and verify seconds.
 
 ## BIOS wake-up and the USB relay
 

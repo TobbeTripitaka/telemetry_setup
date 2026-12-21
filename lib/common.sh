@@ -123,8 +123,11 @@ source_timeout() {
 }
 
 cloud() {
+    # --disable-http2: with HTTP/2 every transfer shares one TCP connection to Dropbox,
+    # which was measured at 0.4 MiB/s on Starlink (24 Mbit/s upload) whatever the number of
+    # transfers; separate connections gave 1.6 MiB/s with 8 transfers.
     source_timeout "$NETWORK_TIMEOUT_SECONDS" \
         rclone "$@" --contimeout 15s --timeout 45s --retries 2 \
-        --low-level-retries 3 --transfers 4 --checkers 4 \
-        --dropbox-batch-mode sync
+        --low-level-retries 3 --transfers 8 --checkers 4 \
+        --dropbox-batch-mode sync --disable-http2
 }

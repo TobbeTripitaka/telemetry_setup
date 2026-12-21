@@ -48,13 +48,25 @@ can be converted later.
 ## How a run works
 
 1. Wait (bounded) for the network, read the settings from Dropbox, check Starlink.
-2. Find the recorder, upload any complete day still waiting from an earlier run.
-3. Save new deployment records.
-4. For every UTC day not yet verified (oldest first): export data and logs with the
-   native Harvester, add that day's state-of-health files, upload, verify the hashes
-   in Dropbox, and only then record the day as done.
-5. Upload the run log, send the status email, optionally wait for a maintenance
-   login, then power off through systemd.
+2. **Collect** (no network needed): find the recorder, save new deployment records and
+   export every new UTC day (oldest first) to local disk with the native Harvester;
+   state-of-health is read once and split by day.
+3. **Ship**: upload what is waiting on disk, oldest first, and verify the hashes in
+   Dropbox. A day is recorded as done only after that. Time left over is not needed:
+   what is not shipped in time waits for the next wake.
+4. **Report**: upload the run log and `uploaded.csv`, send the status email, optionally
+   wait for a maintenance login, then power off through systemd.
+
+Each stage has its own time limit, and the whole run has a hard limit
+(`RUN_LIMIT_SECONDS`); an independent emergency timer also powers the computer off.
+A new unit starts with the last 30 days only (`FIRST_RUN_DAYS`); older history is
+fetched by setting `START_DATE` earlier.
+
+### Adding another instrument
+
+A module in `modules/` (see `modules/example.sh.disabled`) has four small functions;
+its `provider_collect` puts finished days on disk. Shipping, logs, the receipt file and
+the email are done by the same code for every module.
 
 Facts about the recorder that shaped this (measured, see
 [docs/DESIGN.md](docs/DESIGN.md)): state-of-health cannot be selected by time, so it
@@ -79,8 +91,11 @@ To keep a computer on for upgrades: `sudo tele-maintenance on`; to arm it again:
 - `INSTALL.sh`: the one installer (packages, Harvester, rclone, Tailscale, services).
 - `tele.sh` and `lib/`: the collector. `lib/harvest.sh` and `lib/upload.sh` hold the
   harvest and verified upload; `lib/deployments.sh` the deployment records.
+- `make-station.sh`: makes the folder for one station (run on your computer, see
+  [Prepare a station](INSTALLATION.md#prepare-a-station)); `tele-defaults.example.conf`
+  is the template for the shared passwords (the real file is ignored by Git).
 - `systemd/`: the service and the independent emergency timer. `scripts/`: bundle
-  maker and `tele-maintenance`.
+  engine and `tele-maintenance`.
 - `tests/`: `bash tests/run.sh` and `bash tests/installer.sh` run the offline suites
   (synthetic Harvester, local rclone); `docs/DESIGN.md` lists what only hardware can
   prove.
@@ -88,4 +103,4 @@ To keep a computer on for upgrades: `sudo tele-maintenance on`; to arm it again:
   computers), [docs/STARLINK.md](docs/STARLINK.md).
 
 If you build a station or find something that can be improved, please get in touch
-or open an issue. Software: `4.2.0`. Record the Git revision as well.
+or open an issue. Software: `4.3.0`. Record the Git revision as well.

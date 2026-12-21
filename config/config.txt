@@ -5,7 +5,14 @@ station=station01
 EXECUTE=ssh
 MAINTENANCE_IDLE_SECONDS=600
 HARVEST_MODE=incremental
-HARVEST_BUDGET_SECONDS=3600
+# Collect (export to local disk) and upload have separate time limits (seconds).
+HARVEST_BUDGET_SECONDS=1800
+UPLOAD_BUDGET_SECONDS=3600
+# At most this many new days are collected per run; the rest follows next run.
+COLLECT_MAX_DAYS=60
+# A new unit collects only the last FIRST_RUN_DAYS days (0 = all the recorder holds).
+# START_DATE (below) overrides this and can reach back further.
+FIRST_RUN_DAYS=30
 # Starlink starts with the computer; wait up to this long for Dropbox.
 NETWORK_WAIT_SECONDS=1200
 # Hard limit of one field run, in seconds since boot. Past it the run wraps up

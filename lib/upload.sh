@@ -185,9 +185,20 @@ upload_with_retry() {
 }
 
 drain_pending() {
-    local batch name
+    # The ship stage: oldest day first, within UPLOAD_BUDGET_SECONDS. What is left
+    # stays on disk and is shipped at the next run.
+    local batch name waiting left deadline
+    waiting=$(find "$SPOOL" -mindepth 1 -maxdepth 1 -type d -name '20??-??-??' | wc -l)
+    deadline=$(( $(uptime_seconds) + ${UPLOAD_BUDGET_SECONDS:-3600} ))
+    left=$waiting
+    ((waiting == 0)) || log "Shipping $waiting day(s) to Dropbox (at most ${UPLOAD_BUDGET_SECONDS:-3600} s)"
     while IFS= read -r -d '' batch; do
+        if (( $(uptime_seconds) >= deadline )); then
+            log "Upload time used up: $left day(s) wait on disk for the next run"
+            return 1
+        fi
         upload_with_retry "$batch" || return 1
+        left=$((left - 1))
     done < <(find "$SPOOL" -mindepth 1 -maxdepth 1 -type d -name '20??-??-??' -print0 | sort -z)
     # Scratch from an interrupted export is not a recoverable ready batch.
     # Preserve its diagnostic log but reclaim space; no acknowledgment was written.

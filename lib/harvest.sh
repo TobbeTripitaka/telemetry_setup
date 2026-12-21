@@ -133,7 +133,7 @@ harvest_day() {
 }
 
 harvest_cycle() {
-    local start end cursor day ack request force remaining now overlap_floor
+    local start end cursor day ack request force remaining now overlap_floor collected=0
     now=$(date -u +%s)
     start=$(( (EARLIEST_NS / 1000000000 / 86400) * 86400 ))
     end=$(( (LATEST_NS / 1000000000 / 86400 + 1) * 86400 ))
@@ -145,12 +145,28 @@ harvest_cycle() {
         end=$(date -u -d "$TO_DATE" +%s)
         (( end <= (now / 86400 + 1) * 86400 )) || return 1
     fi
-    # START_DATE: do not collect the recorder's history from before this UTC day
-    # (a new station need not upload years of old data over a patchy link).
-    if [[ $HARVEST_MODE != range && -n ${START_DATE:-} ]]; then
-        local first
-        first=$(date -u -d "$START_DATE" +%s)
-        (( start >= first )) || start=$first
+    # Where this unit starts. START_DATE (explicit) wins and reaches as far back as wanted.
+    # Without it a NEW unit starts FIRST_RUN_DAYS back, and that start is remembered
+    # (start-from), so later runs never wander into the older history by themselves.
+    if [[ $HARVEST_MODE != range ]]; then
+        local floor_file=$STATE_ROOT/start-from floor first
+        if [[ -n ${START_DATE:-} ]]; then
+            first=$(date -u -d "$START_DATE" +%s)
+            (( start >= first )) || start=$first
+            rm -f -- "$floor_file"
+        else
+            if [[ ! -f $floor_file ]] && (( ${FIRST_RUN_DAYS:-30} > 0 )) &&
+               [[ -z $(find "$VERIFIED" -maxdepth 1 -name '20*.json' -print -quit 2>/dev/null) ]]; then
+                printf '%s\n' $(( (now / 86400 - FIRST_RUN_DAYS) * 86400 )) >"$floor_file"
+                sync -f "$floor_file" || return 1
+                log "New unit: collecting the last $FIRST_RUN_DAYS days; set START_DATE to reach further back"
+            fi
+            if [[ -f $floor_file ]]; then
+                floor=$(<"$floor_file")
+                [[ $floor =~ ^[0-9]+$ ]] || return 1
+                (( start >= floor )) || start=$floor
+            fi
+        fi
     fi
     # Retention-window loss must be visible, never silently described as complete.
     if [[ -f $STATE_ROOT/earliest-seen ]]; then
@@ -171,7 +187,8 @@ harvest_cycle() {
         day=$(date -u -d "@$cursor" +%F)
         ack="$VERIFIED/$day.json"
         # No new work while an earlier ready batch cannot be safely uploaded.
-        if [[ -d $SPOOL/$day ]]; then upload_with_retry "$SPOOL/$day" || return 1; fi
+        # Already collected and waiting: it is shipped in the upload stage.
+        [[ ! -d $SPOOL/$day ]] || continue
         if [[ -f $ack ]]; then
             jq -e --arg r "$RECORDER_SERIAL" \
                 '.schema==1 and .recorder==$r and (.closed==0 or .closed==1)' "$ack" >/dev/null || return 1
@@ -190,10 +207,14 @@ harvest_cycle() {
             remaining=$((COLLECTION_DEADLINE - $(uptime_seconds)))
         fi
         (( remaining > 0 )) || { log "Harvest budget exhausted; remaining days resume next boot"; return 1; }
+        if (( collected >= COLLECT_MAX_DAYS )); then
+            log "Collected $COLLECT_MAX_DAYS days this run; the rest follows next run"
+            return 1
+        fi
         check_local_storage
         disk_has_reserve || { die "Insufficient free space"; return 1; }
         log "Harvesting UTC day $day (native paths, 24-hour files)"
         harvest_day "$cursor" "$((cursor+86400))" "$request" "$force" "$remaining" || return 1
-        upload_with_retry "$SPOOL/$day" || return 1
+        collected=$((collected + 1))
     done
 }

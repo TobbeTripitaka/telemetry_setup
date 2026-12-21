@@ -16,22 +16,36 @@ Every command block says where it runs.
 ## Prepare a station
 
 One folder per computer, made on your own computer (Mac or Linux), never on the
-station. It contains the committed code, the filled setup file (passwords), the
-Nanometrics `.deb` and a checksum list.
+station. Passwords and the Harvester package stay out of Git (`.gitignore`).
 
-1. Copy `credentials.example.txt` to `<station>.conf` and fill in every
-   `REPLACE_WITH` value. The file explains Dropbox (token), Gmail (app password) and
-   Tailscale (auth key). `station=` is a short station name, for example `cad4`; it
-   selects the Dropbox folder. The computer is never renamed and keeps its login
-   account. `LOCATION` is a free label such as `Mt Strathcona CAD4`.
-2. Build the folder:
+Once:
+1. Put the Nanometrics package (`PegasusHarvester-x.y.z.deb`) next to `make-station.sh`.
+2. Run `./make-station.sh cad4` once: it creates `tele-defaults.conf` from
+   `tele-defaults.example.conf`. Fill in Gmail, Dropbox and Tailscale there (the file
+   explains how to get each value).
+
+For every station:
 
 ```bash
-# Run on: YOUR computer, inside the repository checkout.
-scripts/make-bundle.sh --setup tele2.conf --deb pegasus-harvester_2.3.27_amd64.deb --encrypt
+# Run on: YOUR computer, in the repository checkout (no sudo).
+git pull
+./make-station.sh cad4 "Mt Strathcona CAD4"
 ```
 
-3. Send the zip (and the passphrase by another channel) to the technician.
+`cad4` selects the Dropbox folder `tele/cad4/`; the computer keeps its own name, account
+and password. The quoted location is a free label for emails. The folder
+`stations/cad4/` is built from the committed code (the script says if you are behind
+GitHub). Add `--start-date 2026-11-01` to reach further back than the default 30 days.
+Open `stations/cad4/setup.conf` and fill in anything the script lists, then:
+
+```bash
+# Run on: YOUR computer.
+./make-station.sh --pack cad4 --encrypt
+```
+
+Send `stations/cad4.zip.gpg` to the technician and the passphrase by another channel,
+or copy the folder `stations/cad4/` by USB stick. `credentials.example.txt` lists every
+possible setting.
 
 ## What the installer does
 
@@ -57,9 +71,12 @@ The station reads `tele/<station>/config.txt` at every wake. Useful keys:
 | `EXECUTE` | `ssh` waits for a maintenance login after the run; `auto` powers off at once |
 | `MAINTENANCE_IDLE_SECONDS` | how long that wait lasts without a login (default 600) |
 | `RUN_LIMIT_SECONDS` | hard limit of one run since boot (default 7200) |
-| `HARVEST_BUDGET_SECONDS` | time for exporting data (default 3600) |
+| `HARVEST_BUDGET_SECONDS` | time for collecting (exporting to local disk) (default 1800) |
+| `UPLOAD_BUDGET_SECONDS` | time for uploading what is on disk (default 3600) |
+| `COLLECT_MAX_DAYS` | most days collected per run (default 60) |
+| `FIRST_RUN_DAYS` | a new unit collects only this many recent days (default 30; 0 = all) |
 | `NETWORK_WAIT_SECONDS` | how long to wait for Starlink and Dropbox (default 1200) |
-| `START_DATE` | first UTC day to collect; older recorder history is skipped |
+| `START_DATE` | first UTC day to collect; overrides `FIRST_RUN_DAYS` and can reach further back |
 | `LOCAL_DATA` | `keep` the local copy (oldest verified days are removed only when disk space is low) or `clean` it after upload |
 | `HARVEST_MODE` | `incremental` (default), `reconcile` (resumable full scan, needs `REQUEST_ID`), `reupload` (new `REQUEST_ID`), `range` (`FROM_DATE`, `TO_DATE`) |
 

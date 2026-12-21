@@ -15,13 +15,19 @@ provider_target() { printf '%s\n' pegasus_harvester; }
 provider_check() { identify_recorder && inspect_volumes; }
 provider_collect() {
     local rc=0
-    # Upload recovery does not depend on the recorder being connected today.
-    drain_pending || return 1
-    provider_check || return 1
-    # The deployment records (what the XML files are made from) are small and
-    # independent of the waveform days: a problem there is reported, not fatal.
-    export_deployments || { log "WARNING: deployment records incomplete; retried next run"; rc=1; }
-    harvest_cycle || rc=1
-    rm -rf -- "$STATE_ROOT/soh-work"
+    # Stage 1, collect: recorder -> local disk (needs no network).
+    if provider_check; then
+        # The deployment records (what the XML files are made from) are small and
+        # independent of the waveform days: a problem there is reported, not fatal.
+        export_deployments || { log "WARNING: deployment records incomplete; retried next run"; rc=1; }
+        harvest_cycle || rc=1
+        rm -rf -- "$STATE_ROOT/soh-work"
+    else
+        rc=1
+    fi
+    # Stage 2, ship: everything waiting on disk -> Dropbox, also when the recorder
+    # is missing or collection failed. It has its own time limit.
+    unset COLLECTION_DEADLINE
+    drain_pending || rc=1
     return "$rc"
 }

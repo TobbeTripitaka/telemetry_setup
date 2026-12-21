@@ -389,7 +389,7 @@ validate_setup() {
     integer_between "$(get EMERGENCY_SECONDS 14400)" 3600 86400 || fail 'Emergency limit: 3600..86400 seconds'
     runtime_defaults
     runtime_key EXECUTE "$(get EXECUTE auto)" || fail 'Invalid EXECUTE'
-    runtime_key HARVEST_BUDGET_SECONDS "$(get HARVEST_BUDGET_SECONDS 3600)" || fail 'Invalid harvest budget'
+    runtime_key HARVEST_BUDGET_SECONDS "$(get HARVEST_BUDGET_SECONDS 1800)" || fail 'Invalid harvest budget'
     runtime_key MAINTENANCE_IDLE_SECONDS "$(get MAINTENANCE_IDLE_SECONDS 600)" || fail 'Invalid maintenance window'
     runtime_key NETWORK_WAIT_SECONDS "$(get NETWORK_WAIT_SECONDS 1200)" || fail 'NETWORK_WAIT_SECONDS: 0..3600'
     runtime_key RUN_LIMIT_SECONDS "$(get RUN_LIMIT_SECONDS 7200)" || fail 'RUN_LIMIT_SECONDS: 1800..21600'
@@ -714,7 +714,7 @@ install_release_and_config() {
     {
         printf 'station=%s\nHARVEST_MODE=incremental\n' "$(get station)"
         printf 'EXECUTE=%s\n' "$(get EXECUTE auto)"
-        printf 'HARVEST_BUDGET_SECONDS=%s\n' "$(get HARVEST_BUDGET_SECONDS 3600)"
+        printf 'HARVEST_BUDGET_SECONDS=%s\n' "$(get HARVEST_BUDGET_SECONDS 1800)"
         printf 'MAINTENANCE_IDLE_SECONDS=%s\n' "$(get MAINTENANCE_IDLE_SECONDS 600)"
         printf 'NETWORK_WAIT_SECONDS=%s\n' "$(get NETWORK_WAIT_SECONDS 1200)"
         printf 'RUN_LIMIT_SECONDS=%s\n' "$(get RUN_LIMIT_SECONDS 7200)"

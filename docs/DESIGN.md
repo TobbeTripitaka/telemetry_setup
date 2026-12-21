@@ -65,6 +65,14 @@ which use a synthetic Harvester and local rclone:
 
 ## Decisions
 
+- Three stages, each with its own clock: collect (recorder to local disk, no network),
+  ship (disk to Dropbox, oldest first), report. The upload is the only slow part
+  (export takes 1 to 2 s per day), so it must never hold up collecting. Measured on
+  Starlink with 24 Mbit/s up: rclone over HTTP/2 gave 0.4 MiB/s however many transfers;
+  separate connections gave 1.6 MiB/s with 8.
+- A new unit starts with the last 30 days; the full history of a recorder (years, tens
+  of GB) is a deliberate backfill with `START_DATE`, not the default.
+
 - No renaming: the computer keeps its own name and account; `station=` only selects
   the Dropbox folder and local state.
 - The seismic tree is shared by all recorders of a computer; network and station

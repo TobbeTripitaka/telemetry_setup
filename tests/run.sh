@@ -24,6 +24,7 @@ setup_test() {
     NETWORK_TIMEOUT_SECONDS=10
     PEGASUS_BIN="$ROOT/tests/fake-harvester.sh" DEVICE=/dev/never-used CLOCK_PRESENT=no
     HARVEST_USED_SECONDS=0 FAULT=none UPLOAD_ATTEMPTS=1
+    FIRST_RUN_DAYS=0   # the tests use fixed 2025 days; the new-unit window has its own test
     export MOCK_HARVEST_MODE=ok
 }
 
@@ -639,9 +640,56 @@ test_start_date_skips_older_history() {
     EARLIEST_NS=1735689600000000000 LATEST_NS=1735905600000000000
     START_DATE=2025-01-03 HARVEST_BUDGET_SECONDS=30
     harvest_cycle
+    drain_pending
     [[ -f $VERIFIED/2025-01-03.json && ! -e $VERIFIED/2025-01-01.json && ! -e $VERIFIED/2025-01-02.json ]]
     expect_failure runtime_key START_DATE 2025-13-40
     runtime_key START_DATE 2025-01-03
+}
+test_collect_saves_everything_before_any_upload() {
+    # Stage 1 needs no network: a dead link leaves the days safe on disk, and the
+    # next shipping stage uploads them.
+    SOH_LOWER_NS=1735603200000000000 SOH_UPPER_NS=1735948800000000000
+    EARLIEST_NS=1735689600000000000 LATEST_NS=1735862399999999999
+    HARVEST_BUDGET_SECONDS=60 START_DATE=''
+    FAULT=copy
+    harvest_cycle
+    expect_failure drain_pending
+    [[ -d $SPOOL/2025-01-01 && -d $SPOOL/2025-01-02 && ! -e $VERIFIED/2025-01-01.json ]]
+    FAULT=none
+    drain_pending
+    [[ -f $VERIFIED/2025-01-01.json && -f $VERIFIED/2025-01-02.json && ! -d $SPOOL/2025-01-01 ]]
+}
+test_collect_limit_leaves_the_rest_for_the_next_run() {
+    EARLIEST_NS=1735689600000000000 LATEST_NS=1735862399999999999
+    HARVEST_BUDGET_SECONDS=60 START_DATE='' COLLECT_MAX_DAYS=1
+    expect_failure harvest_cycle
+    [[ -d $SPOOL/2025-01-01 && ! -d $SPOOL/2025-01-02 ]]
+    COLLECT_MAX_DAYS=60
+    harvest_cycle
+    [[ -d $SPOOL/2025-01-02 ]]
+}
+test_upload_time_limit_leaves_days_on_disk() {
+    batch
+    UPLOAD_BUDGET_SECONDS=0
+    expect_failure drain_pending
+    [[ -d $SPOOL/2025-01-01 && ! -e $VERIFIED/2025-01-01.json ]]
+    UPLOAD_BUDGET_SECONDS=600
+    drain_pending
+    [[ -f $VERIFIED/2025-01-01.json ]]
+}
+test_new_unit_collects_only_recent_days_and_keeps_that_start() {
+    local now_ns=$(( $(date -u +%s) * 1000000000 ))
+    EARLIEST_NS=1735689600000000000 LATEST_NS=$now_ns
+    HARVEST_BUDGET_SECONDS=60 START_DATE='' FIRST_RUN_DAYS=2
+    harvest_cycle
+    [[ -f $STATE_ROOT/start-from && ! -d $SPOOL/2025-01-01 ]]
+    # Later runs keep the start; an explicit START_DATE reaches further back.
+    FIRST_RUN_DAYS=30 COLLECT_MAX_DAYS=400
+    harvest_cycle
+    [[ ! -d $SPOOL/2025-01-01 ]]
+    START_DATE=2026-12-01
+    harvest_cycle
+    [[ ! -f $STATE_ROOT/start-from && -d $SPOOL/2026-12-01 ]]
 }
 test_new_request_revisits_verified_day() {
     batch
@@ -649,6 +697,7 @@ test_new_request_revisits_verified_day() {
     EARLIEST_NS=1735689600000000000 LATEST_NS=1735689700000000000
     HARVEST_MODE=reconcile REQUEST_ID=new-scan
     harvest_cycle
+    drain_pending
     [[ $(jq -r .request "$VERIFIED/2025-01-01.json") == reconcile:new-scan ]]
 }
 test_auto_no_wait() {
@@ -770,6 +819,7 @@ test_full_cycle_two_days_gives_one_seismic_tree_with_soh() {
     HARVEST_BUDGET_SECONDS=60 START_DATE=''
     export MOCK_LOG_CONTENT=log
     harvest_cycle
+    drain_pending
     local tree
     for tree in "$REMOTE_DATA" "$LOCAL_ARCHIVE"; do
         [[ -f $tree/2025/XX/TEST/BHZ.D/XX.TEST..BHZ.D.2025.001 &&
@@ -791,6 +841,7 @@ test_destination_change_revisits_verified_days() {
     EARLIEST_NS=1735689600000000000 LATEST_NS=1735775999999999999
     HARVEST_BUDGET_SECONDS=20
     harvest_cycle
+    drain_pending
     [[ $(jq -r .destination "$VERIFIED/2025-01-01.json") == "$REMOTE_DATA" ]]
 }
 source_test_setup() {

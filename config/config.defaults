@@ -4,7 +4,13 @@ station=station01
 EXECUTE=auto
 HARVEST_MODE=incremental
 MAINTENANCE_IDLE_SECONDS=600
-HARVEST_BUDGET_SECONDS=3600
+# Collect (export from the recorder to local disk) and upload have separate time limits.
+HARVEST_BUDGET_SECONDS=1800
+UPLOAD_BUDGET_SECONDS=3600
+# At most this many new days are collected per run; the rest follows next run.
+COLLECT_MAX_DAYS=60
+# A new unit collects only the last FIRST_RUN_DAYS days (0 = everything the recorder holds).
+FIRST_RUN_DAYS=30
 NETWORK_TIMEOUT_SECONDS=300
 # Bounded wait for Starlink/Dropbox after boot (seconds, 0..3600).
 NETWORK_WAIT_SECONDS=1200

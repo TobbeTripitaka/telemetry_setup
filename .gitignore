@@ -17,3 +17,11 @@ state/
 data/
 log/
 test-results/
+
+# make-station.sh: private files that stay on your computer
+/tele-defaults.conf
+/stations/
+/PegasusHarvester*.deb
+/*.zip
+/*.zip.gpg
+setup.conf

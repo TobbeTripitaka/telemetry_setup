@@ -140,6 +140,7 @@ run_source() (
         if [[ $SOURCE_DRAIN_ONLY == yes ]]; then
             # Disconnected recorder: still upload anything already harvested.
             log "Recorder $SOURCE_ID is not connected; uploading pending data only"
+            unset COLLECTION_DEADLINE
             drain_pending
         else
             provider_collect

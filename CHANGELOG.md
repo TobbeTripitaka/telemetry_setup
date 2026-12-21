@@ -1,6 +1,23 @@
 # Changelog
 
-## 4.2.0 (November 2026)
+## 4.3.0 (December 2026)
+
+A cleaner run: three stages with their own clocks, and a faster upload.
+- Stage 1, collect: new days are exported from the recorder to local disk first
+  (`HARVEST_BUDGET_SECONDS`, default 1800; at most `COLLECT_MAX_DAYS`, default 60, per
+  run). It needs no network, so the data is safe on disk whatever the link does.
+- Stage 2, ship: everything waiting on disk is uploaded oldest first within
+  `UPLOAD_BUDGET_SECONDS` (default 3600); the rest waits for the next run. It also runs
+  when the recorder is missing or collection failed.
+- Stage 3, report: logs, `uploaded.csv`, receipts and the email, then power off.
+- A new unit collects only the last `FIRST_RUN_DAYS` days (default 30; 0 = everything)
+  and remembers that start. `START_DATE` still wins and can reach further back.
+- `make-station.sh` and `tele-defaults.example.conf` are now in the repository
+  (the real `tele-defaults.conf`, the Harvester `.deb` and `stations/` are ignored by
+  Git). The folder is built from the committed code of the checkout, not from a
+  second clone.
+- Removed two stray files (`curl`, `update`) that an earlier patch had committed by
+  mistake.
 
 Upload speed (measured on Starlink, 24 Mbit/s up)
 - rclone now uses `--disable-http2` and 8 transfers. With HTTP/2 all transfers shared one
@@ -14,6 +31,8 @@ Upload speed (measured on Starlink, 24 Mbit/s up)
 Installer
 - A fresh Ubuntu without curl no longer stops at the internet check: curl is installed
   first (the check used it before the package step).
+
+## 4.2.0 (November 2026)
 
 Harvest, measured against the Pegasus Harvester application (see docs/DESIGN.md)
 - Files are written without extension (`-ext=0`), exactly as the application does.

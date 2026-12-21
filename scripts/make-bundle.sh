@@ -76,7 +76,7 @@ DIR="$STAGE/$NAME"
 mkdir "$DIR"
 
 # Code only: the old field logs and state in the repository are not shipped.
-git archive --format=tar "$COMMIT" -- . ':!log' ':!state' | tar -x -C "$DIR"
+git archive --format=tar "$COMMIT" -- . ':!log' ':!state' ':!make-station.sh' ':!tele-defaults.example.conf' | tar -x -C "$DIR"
 printf '%s\n' "$COMMIT" >"$DIR/REVISION"
 
 DEB_NAME=$(basename "$DEB")

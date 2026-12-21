@@ -92,7 +92,10 @@ runtime_defaults() {
     REQUEST_ID=''
     FROM_DATE='' TO_DATE='' START_DATE=''
     MAINTENANCE_IDLE_SECONDS=600
-    HARVEST_BUDGET_SECONDS=3600
+    HARVEST_BUDGET_SECONDS=1800
+    UPLOAD_BUDGET_SECONDS=3600
+    COLLECT_MAX_DAYS=60
+    FIRST_RUN_DAYS=30
     NETWORK_TIMEOUT_SECONDS=300
     NETWORK_WAIT_SECONDS=1200
     RUN_LIMIT_SECONDS=7200
@@ -113,6 +116,9 @@ runtime_key() {
                 [[ $(date -u -d "$value" +%F 2>/dev/null) == "$value" ]] || return 1 ;;
         MAINTENANCE_IDLE_SECONDS) integer_between "$value" 0 3600 || return 1 ;;
         HARVEST_BUDGET_SECONDS) integer_between "$value" 1 3600 || return 1 ;;
+        UPLOAD_BUDGET_SECONDS) integer_between "$value" 60 14400 || return 1 ;;
+        COLLECT_MAX_DAYS) integer_between "$value" 1 400 || return 1 ;;
+        FIRST_RUN_DAYS) integer_between "$value" 0 3650 || return 1 ;;
         NETWORK_TIMEOUT_SECONDS) integer_between "$value" 10 600 || return 1 ;;
         NETWORK_WAIT_SECONDS) integer_between "$value" 0 3600 || return 1 ;;
         RUN_LIMIT_SECONDS) integer_between "$value" 1800 21600 || return 1 ;;
@@ -191,7 +197,7 @@ load_runtime_config() {
             log "Cached configuration invalid or belongs to another station; using local settings"
         fi
     fi
-    log "station=$STATION_NAME mode=$HARVEST_MODE post-run=$EXECUTE harvest-budget=${HARVEST_BUDGET_SECONDS}s"
+    log "station=$STATION_NAME mode=$HARVEST_MODE post-run=$EXECUTE collect<=${HARVEST_BUDGET_SECONDS}s upload<=${UPLOAD_BUDGET_SECONDS}s"
 }
 
 credential_key() {

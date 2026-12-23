@@ -1,5 +1,19 @@
 # Changelog
 
+## 4.3.1 (December 2026)
+
+- Upload: waiting days now go in groups of 8 in one transfer and one check, so all
+  parallel streams stay busy (a single day has only about three large files). If a
+  group does not finish, TELE continues day by day. The log shows the speed per group.
+- Collect really works without Dropbox now. 4.3.0 said so but still skipped
+  collection when Dropbox was unreachable.
+- State-of-health is no longer skipped silently when the recorder reports no time
+  range for it. The log states the date range of data and state-of-health.
+- `START_DATE` also holds back already collected days before that date (they stay on
+  disk).
+- A new unit counts `FIRST_RUN_DAYS` back from the newest recorded data, not from today.
+- New Dropbox setting `UPLOAD_TRANSFERS` (1 to 32, default 8).
+
 ## 4.3.0 (December 2026)
 
 A cleaner run: three stages with their own clocks, and a faster upload.

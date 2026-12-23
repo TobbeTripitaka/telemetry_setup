@@ -73,52 +73,109 @@ ledger_add() {
         "$5" "$6" "$7" "${RUN_ID:-}" >>"$file"
 }
 
+batch_is_sound() {
+    # A damaged batch must never block this recorder for good: set it aside
+    # (kept for inspection) so the day is exported again at the next run.
+    validate_batch "$1" && return 0
+    quarantine_batch "$1"
+    die "Pending batch failed its integrity check and was set aside; the day will be exported again: $1"
+    return 1
+}
+
 upload_batch() {
-    local batch=$1 day force temp started=$SECONDS files_count size_bytes export_s t_up t_check
-    local verify=$batch/dropbox.sum receipts=$LOG_ROOT/.receipts-outbox
-    if ! validate_batch "$batch"; then
-        # A damaged batch must never block this recorder for good: set it aside
-        # (kept for inspection) so the day is exported again at the next run.
-        quarantine_batch "$batch"
-        die "Pending batch failed its integrity check and was set aside; the day will be exported again: $batch"
-        return 1
-    fi
+    # One day on its own (used for forced re-uploads and when a group did not finish).
+    local batch=$1 day force t_up t_check
+    local -a flags=(--checksum)
+    batch_is_sound "$batch" || return 1
     day=$(jq -r .day "$batch/meta.json")
     force=$(jq -r .force "$batch/meta.json")
-    export_s=$(jq -r '.export_s // 0' "$batch/meta.json")
-    local -a flags=(--checksum)
     [[ $force != yes ]] || flags=(--ignore-times)
+    if [[ ! -s $batch/dropbox.sum ]]; then
+        acknowledge_batch "$batch" 0 0
+        return
+    fi
+    log "Uploading/verifying $day force=$force"
+    t_up=$SECONDS
+    cloud copy "$batch/files" "$REMOTE_DATA" --no-traverse "${flags[@]}" \
+        >>"$LOG_FILE" 2>&1 || return 1
+    t_check=$SECONDS
+    cloud check "$batch/dropbox.sum" "$REMOTE_DATA" --checkfile Dropbox --one-way \
+        >>"$LOG_FILE" 2>&1 || return 1
+    acknowledge_batch "$batch" $((t_check - t_up)) $((SECONDS - t_check))
+}
+
+acknowledge_batch() {
+    # Only ever called after Dropbox has verified the batch (or the day is empty).
+    local batch=$1 upload_s=$2 verify_s=$3 day temp files_count size_bytes export_s kinds
+    local receipts=$LOG_ROOT/.receipts-outbox
+    day=$(jq -r .day "$batch/meta.json")
+    export_s=$(jq -r '.export_s // 0' "$batch/meta.json")
     # An acknowledgment belongs to the destination actually verified, not just a day.
     jq --arg destination "$REMOTE_DATA" '.destination=$destination' \
         "$batch/meta.json" >"$batch/receipt.json" || return 1
-    if [[ ! -s $verify ]]; then
+    if [[ ! -s $batch/dropbox.sum ]]; then
         log "Nothing to upload for $day (the recorder holds no files for this day)"
     else
-        log "Uploading/verifying $day force=$force"
-        t_up=$SECONDS
-        cloud copy "$batch/files" "$REMOTE_DATA" --no-traverse "${flags[@]}" \
-            >>"$LOG_FILE" 2>&1 || return 1
-        t_check=$SECONDS
-        cloud check "$verify" "$REMOTE_DATA" --checkfile Dropbox --one-way \
-            >>"$LOG_FILE" 2>&1 || return 1
-        # Receipts are only copied to a local outbox here and sent to Dropbox once at
-        # the end of the run with the logs (one transfer instead of one per day).
+        # Receipts wait in a local outbox and are sent once at the end of the run.
         mkdir -p "$receipts" || return 1
         cp -- "$batch/receipt.json" "$receipts/$day.json" || return 1
-        cp -- "$verify" "$receipts/$day.dropbox.sum" || return 1
+        cp -- "$batch/dropbox.sum" "$receipts/$day.dropbox.sum" || return 1
         [[ ! -f $batch/harvest.log ]] || cp -- "$batch/harvest.log" "$receipts/$day.harvest.log" || return 1
     fi
     # The acknowledgment is the LAST correctness-changing action.
     temp=$(mktemp "$VERIFIED/.$day.XXXXXX") || return 1
     cp -- "$batch/receipt.json" "$temp" || return 1
     atomic_install "$temp" "$VERIFIED/$day.json" || return 1
-    # How many files/MiB and how long: tells a slow link from a big day.
     files_count=$(find "$batch/files" -type f | wc -l)
     size_bytes=$(du -sb "$batch/files" | cut -f1)
-    log "Verified in Dropbox: $day ($(count_file_kinds "$batch/files"); $((size_bytes / 1048576)) MiB; export ${export_s} s, upload $(( ${t_check:-$SECONDS} - ${t_up:-$SECONDS} )) s, verify and receipts $(( SECONDS - ${t_check:-$SECONDS} )) s)"
-    ledger_add "$day" "$files_count" "$((size_bytes / 1048576))" "$(count_file_kinds "$batch/files")" \
-        "$export_s" "$(( ${t_check:-$SECONDS} - ${t_up:-$SECONDS} ))" "$(( SECONDS - ${t_check:-$SECONDS} ))" || true
+    kinds=$(count_file_kinds "$batch/files")
+    log "Verified in Dropbox: $day ($kinds; $((size_bytes / 1048576)) MiB; export ${export_s} s, upload ${upload_s} s, verify ${verify_s} s)"
+    ledger_add "$day" "$files_count" "$((size_bytes / 1048576))" "$kinds" \
+        "$export_s" "$upload_s" "$verify_s" || true
     retain_or_remove_batch "$batch" || return 1
+}
+
+upload_group() {
+    # Several days in ONE transfer and ONE check, so that all parallel streams stay
+    # busy (a single day has only about three large files). $1 = time limit in seconds,
+    # then the batch folders. Returns 1 if anything is left for the day-by-day path.
+    local limit=$1 stage="$SPOOL/.ship" batch rc=0 n bytes t_up t_check up_s check_s
+    shift
+    local -a group=()
+    rm -rf -- "$stage" && mkdir -p "$stage/files" || return 1
+    : >"$stage/dropbox.sum"
+    for batch in "$@"; do
+        batch_is_sound "$batch" || { rc=1; continue; }
+        if [[ $(jq -r .force "$batch/meta.json") == yes ]]; then rc=1; continue; fi
+        if [[ ! -s $batch/dropbox.sum ]]; then acknowledge_batch "$batch" 0 0 || rc=1; continue; fi
+        cp -al -- "$batch/files/." "$stage/files/" || { rc=1; continue; }
+        cat "$batch/dropbox.sum" >>"$stage/dropbox.sum" || return 1
+        group+=("$batch")
+    done
+    n=${#group[@]}
+    if ((n > 0)); then
+        bytes=$(du -sb "$stage/files" | cut -f1)
+        log "Uploading $n day(s) in one transfer, $((bytes / 1048576)) MiB"
+        t_up=$SECONDS
+        # The per-call network timeout is for small operations: a whole group may
+        # take as long as the remaining upload time.
+        if (NETWORK_TIMEOUT_SECONDS=$limit
+            cloud copy "$stage/files" "$REMOTE_DATA" --no-traverse --checksum) >>"$LOG_FILE" 2>&1 &&
+           t_check=$SECONDS &&
+           cloud check "$stage/dropbox.sum" "$REMOTE_DATA" --checkfile Dropbox --one-way >>"$LOG_FILE" 2>&1; then
+            up_s=$((t_check - t_up)) check_s=$((SECONDS - t_check))
+            log "Transfer speed: $((bytes / 1048576)) MiB in ${up_s} s = $(awk -v b="$bytes" -v s="$up_s" 'BEGIN { printf "%.2f", b / 1048576 / (s > 0 ? s : 1) }') MiB/s; check ${check_s} s"
+            rm -rf -- "$stage"
+            for batch in "${group[@]}"; do
+                acknowledge_batch "$batch" $((up_s / n)) $((check_s / n)) || rc=1
+            done
+        else
+            log "The group transfer did not finish; continuing day by day (files already there are skipped)"
+            rc=1
+        fi
+    fi
+    rm -rf -- "$stage"
+    return "$rc"
 }
 
 retain_or_remove_batch() {
@@ -185,21 +242,43 @@ upload_with_retry() {
 }
 
 drain_pending() {
-    # The ship stage: oldest day first, within UPLOAD_BUDGET_SECONDS. What is left
-    # stays on disk and is shipped at the next run.
-    local batch name waiting left deadline
-    waiting=$(find "$SPOOL" -mindepth 1 -maxdepth 1 -type d -name '20??-??-??' | wc -l)
-    deadline=$(( $(uptime_seconds) + ${UPLOAD_BUDGET_SECONDS:-3600} ))
-    left=$waiting
-    ((waiting == 0)) || log "Shipping $waiting day(s) to Dropbox (at most ${UPLOAD_BUDGET_SECONDS:-3600} s)"
+    # The ship stage: oldest day first, in groups of SHIP_GROUP_DAYS days, within
+    # UPLOAD_BUDGET_SECONDS. What is left stays on disk and is shipped next run.
+    local batch name deadline floor='' held=0 i left
+    local -a waiting=() group=()
+    [[ -z ${START_DATE:-} || ${HARVEST_MODE:-incremental} == range ]] || floor=$START_DATE
     while IFS= read -r -d '' batch; do
-        if (( $(uptime_seconds) >= deadline )); then
-            log "Upload time used up: $left day(s) wait on disk for the next run"
+        name=$(basename -- "$batch")
+        if [[ -n $floor && $name < $floor ]]; then held=$((held + 1)); continue; fi
+        waiting+=("$batch")
+    done < <(find "$SPOOL" -mindepth 1 -maxdepth 1 -type d -name '20??-??-??' -print0 | sort -z)
+    ((held == 0)) || log "$held collected day(s) before START_DATE=$floor are kept on disk and not uploaded"
+    if ((${#waiting[@]} > 0)) && [[ ${CLOUD_READY:-yes} != yes ]]; then
+        if verify_remote >>"$LOG_FILE" 2>&1; then CLOUD_READY=yes; else
+            log "Dropbox not reachable: ${#waiting[@]} day(s) wait on disk for the next run"
             return 1
         fi
-        upload_with_retry "$batch" || return 1
-        left=$((left - 1))
-    done < <(find "$SPOOL" -mindepth 1 -maxdepth 1 -type d -name '20??-??-??' -print0 | sort -z)
+    fi
+    deadline=$(( $(uptime_seconds) + ${UPLOAD_BUDGET_SECONDS:-3600} ))
+    ((${#waiting[@]} == 0)) || log "Shipping ${#waiting[@]} day(s) to Dropbox (at most ${UPLOAD_BUDGET_SECONDS:-3600} s)"
+    for ((i = 0; i < ${#waiting[@]}; i += ${SHIP_GROUP_DAYS:-8})); do
+        group=("${waiting[@]:i:${SHIP_GROUP_DAYS:-8}}")
+        left=$(( deadline - $(uptime_seconds) ))
+        if (( left <= 0 )); then
+            log "Upload time used up: $(( ${#waiting[@]} - i )) day(s) wait on disk for the next run"
+            return 1
+        fi
+        upload_group "$left" "${group[@]}" && continue
+        for batch in "${group[@]}"; do
+            [[ -d $batch ]] || continue
+            if (( $(uptime_seconds) >= deadline )); then
+                log "Upload time used up: the remaining days wait on disk for the next run"
+                return 1
+            fi
+            upload_with_retry "$batch" || return 1
+        done
+    done
+    rm -rf -- "$SPOOL/.ship"
     # Scratch from an interrupted export is not a recoverable ready batch.
     # Preserve its diagnostic log but reclaim space; no acknowledgment was written.
     # Completed pending batches above are NEVER subject to this cleanup.

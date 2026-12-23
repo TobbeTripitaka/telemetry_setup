@@ -128,6 +128,6 @@ cloud() {
     # transfers; separate connections gave 1.6 MiB/s with 8 transfers.
     source_timeout "$NETWORK_TIMEOUT_SECONDS" \
         rclone "$@" --contimeout 15s --timeout 45s --retries 2 \
-        --low-level-retries 3 --transfers 8 --checkers 4 \
+        --low-level-retries 3 --transfers "${UPLOAD_TRANSFERS:-8}" --checkers 8 \
         --dropbox-batch-mode sync --disable-http2
 }

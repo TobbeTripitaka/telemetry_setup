@@ -150,7 +150,6 @@ run_source() (
 
 collect_all_sources() {
     log "4. Collect configured sources"
-    if [[ $CLOUD_READY != yes ]]; then log "Sources skipped: Dropbox was not verified"; return 0; fi
     discover_sources && validate_source_set || { RUN_STATUS=PARTIAL; return 0; }
     if ((${#SOURCE_FILES[@]} == 0)); then
         log "WARNING: no recorder connected; nothing to collect on this boot"

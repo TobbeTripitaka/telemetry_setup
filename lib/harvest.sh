@@ -94,6 +94,24 @@ merge_soh_for_day() {
     return 0
 }
 
+add_soh_for_day() {
+    local work=$1 start=$2 end=$3 remaining=$4 day year jday
+    day=$(date -u -d "@$start" +%F) year=$(date -u -d "@$start" +%Y) jday=$(date -u -d "@$start" +%j)
+    if (( SOH_UPPER_NS == 0 )); then
+        # The recorder reported no time range for state-of-health: try anyway, never
+        # skip it silently, and do not hold up data and logs if it cannot be read.
+        [[ $SOH_EXPORT_DONE != failed ]] || return 0
+        if ! ensure_soh_export "$remaining"; then SOH_EXPORT_DONE=failed; return 0; fi
+    elif (( end * 1000000000 > SOH_LOWER_NS && start * 1000000000 <= SOH_UPPER_NS )); then
+        ensure_soh_export "$remaining" || return 1
+    else
+        return 0
+    fi
+    merge_soh_for_day "$work" "$year" "$jday" || return 1
+    (( SOH_DAY_FILES > 0 || (SOH_UPPER_NS > 0 && end * 1000000000 > SOH_UPPER_NS) )) ||
+        log "WARNING: no state-of-health files for $day; see $STATE_ROOT/soh-harvest.log"
+}
+
 harvest_day() {
     local start=$1 end=$2 request=$3 force=$4 remaining=$5
     local day year jday work t0=$SECONDS
@@ -107,12 +125,7 @@ harvest_day() {
         harvest_log_ok "$work/harvest.log" harvest-logs harvest-data ||
         { log "Incomplete/failed export retained at $work"; return 1; }
     prune_other_days "$work/files" "$year" "$jday"
-    if (( end * 1000000000 > SOH_LOWER_NS && start * 1000000000 <= SOH_UPPER_NS )); then
-        ensure_soh_export "$remaining" || return 1
-        merge_soh_for_day "$work" "$year" "$jday" || return 1
-        (( SOH_DAY_FILES > 0 || end * 1000000000 > SOH_UPPER_NS )) ||
-            log "WARNING: no state-of-health files for $day although the recorder's SOH volume covers it"
-    fi
+    add_soh_for_day "$work" "$start" "$end" "$remaining" || return 1
     validate_paths "$work/files" || return 1
     # Freeze hashes before creating the ready marker. No log/manifest inside files/.
     cloud hashsum Dropbox "$work/files" --output-file "$work/dropbox.sum" \
@@ -146,7 +159,7 @@ harvest_cycle() {
         (( end <= (now / 86400 + 1) * 86400 )) || return 1
     fi
     # Where this unit starts. START_DATE (explicit) wins and reaches as far back as wanted.
-    # Without it a NEW unit starts FIRST_RUN_DAYS back, and that start is remembered
+    # Without it a NEW unit starts FIRST_RUN_DAYS before the newest recorded data, and that start is remembered
     # (start-from), so later runs never wander into the older history by themselves.
     if [[ $HARVEST_MODE != range ]]; then
         local floor_file=$STATE_ROOT/start-from floor first
@@ -157,9 +170,11 @@ harvest_cycle() {
         else
             if [[ ! -f $floor_file ]] && (( ${FIRST_RUN_DAYS:-30} > 0 )) &&
                [[ -z $(find "$VERIFIED" -maxdepth 1 -name '20*.json' -print -quit 2>/dev/null) ]]; then
-                printf '%s\n' $(( (now / 86400 - FIRST_RUN_DAYS) * 86400 )) >"$floor_file"
+                first=$(( LATEST_NS / 1000000000 ))
+                (( first <= now )) || first=$now
+                printf '%s\n' $(( (first / 86400 - FIRST_RUN_DAYS) * 86400 )) >"$floor_file"
                 sync -f "$floor_file" || return 1
-                log "New unit: collecting the last $FIRST_RUN_DAYS days; set START_DATE to reach further back"
+                log "New unit: collecting the last $FIRST_RUN_DAYS days of the recorder data; set START_DATE to reach further back"
             fi
             if [[ -f $floor_file ]]; then
                 floor=$(<"$floor_file")

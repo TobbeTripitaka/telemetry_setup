@@ -96,6 +96,7 @@ runtime_defaults() {
     UPLOAD_BUDGET_SECONDS=3600
     COLLECT_MAX_DAYS=60
     FIRST_RUN_DAYS=30
+    UPLOAD_TRANSFERS=8
     NETWORK_TIMEOUT_SECONDS=300
     NETWORK_WAIT_SECONDS=1200
     RUN_LIMIT_SECONDS=7200
@@ -119,6 +120,7 @@ runtime_key() {
         UPLOAD_BUDGET_SECONDS) integer_between "$value" 60 14400 || return 1 ;;
         COLLECT_MAX_DAYS) integer_between "$value" 1 400 || return 1 ;;
         FIRST_RUN_DAYS) integer_between "$value" 0 3650 || return 1 ;;
+        UPLOAD_TRANSFERS) integer_between "$value" 1 32 || return 1 ;;
         NETWORK_TIMEOUT_SECONDS) integer_between "$value" 10 600 || return 1 ;;
         NETWORK_WAIT_SECONDS) integer_between "$value" 0 3600 || return 1 ;;
         RUN_LIMIT_SECONDS) integer_between "$value" 1800 21600 || return 1 ;;

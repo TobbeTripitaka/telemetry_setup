@@ -118,7 +118,7 @@ check_upload_connection() {
     log "2. Check Dropbox connectivity and content-hash support"
     if verify_remote; then CLOUD_READY=yes; else
         RUN_STATUS=PARTIAL
-        log "Dropbox unavailable/unverified. Keep pending data; skip new acquisition."
+        log "Dropbox unavailable/unverified. New data is still collected to disk; upload follows later."
     fi
 }
 

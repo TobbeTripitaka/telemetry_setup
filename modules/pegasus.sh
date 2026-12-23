@@ -19,7 +19,7 @@ provider_collect() {
     if provider_check; then
         # The deployment records (what the XML files are made from) are small and
         # independent of the waveform days: a problem there is reported, not fatal.
-        export_deployments || { log "WARNING: deployment records incomplete; retried next run"; rc=1; }
+        [[ ${CLOUD_READY:-yes} != yes ]] || export_deployments || { log "WARNING: deployment records incomplete; retried next run"; rc=1; }
         harvest_cycle || rc=1
         rm -rf -- "$STATE_ROOT/soh-work"
     else

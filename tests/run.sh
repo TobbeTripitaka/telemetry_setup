@@ -16,7 +16,7 @@ setup_test() {
     LOG_FILE="$LOG_ROOT/run.log" RUN_ID=test-run RECORDER_SERIAL=test-recorder
     REMOTE_BASE="$STATE_ROOT/remote"
     REMOTE_DATA="$REMOTE_BASE/Nanometrics"
-    SOH_LOWER_NS=0 SOH_UPPER_NS=0 SOH_EXPORT_DONE=no
+    SOH_LOWER_NS=1 SOH_UPPER_NS=1 SOH_EXPORT_DONE=no   # SOH range that covers no test day
     mkdir -p "$SPOOL" "$VERIFIED" "$LOCAL_ARCHIVE" "$LOG_ROOT" "$REMOTE_DATA"
     touch "$LOG_FILE"
     runtime_defaults
@@ -262,7 +262,7 @@ test_uploads_use_separate_connections() {
     unset -f cloud
     source "$ROOT/lib/common.sh"
     declare -f cloud | grep -q -- '--disable-http2'
-    declare -f cloud | grep -q -- '--transfers 8'
+    declare -f cloud | grep -q -- '--transfers "${UPLOAD_TRANSFERS:-8}"'
     eval "$flags"
 }
 test_pending_retry_without_recorder() {
@@ -403,6 +403,18 @@ test_soh_exported_once_and_merged_by_day() {
     [[ ! -e $SPOOL/2025-01-01/files/soh/2025/XX/TEST/VCO.D/XX.TEST..VCO.D.2025.002 ]]
     [[ -f $SPOOL/2025-01-02/files/soh/2025/XX/TEST/VCO.D/XX.TEST..VCO.D.2025.002 ]]
     [[ $(grep -c 'Exporting state-of-health once' "$LOG_FILE") == 1 ]]
+}
+test_soh_is_collected_when_the_recorder_gives_no_soh_time_range() {
+    SOH_LOWER_NS=0 SOH_UPPER_NS=0
+    batch
+    [[ -f $SPOOL/2025-01-01/files/soh/2025/XX/TEST/VCO.D/XX.TEST..VCO.D.2025.001 ]]
+}
+test_unreadable_soh_without_time_range_is_reported_and_keeps_data() {
+    SOH_LOWER_NS=0 SOH_UPPER_NS=0
+    ensure_soh_export() { log "State-of-health export failed; see test"; return 1; }
+    batch
+    [[ -d $SPOOL/2025-01-01/files && $SOH_EXPORT_DONE == failed ]]
+    grep -q 'State-of-health export failed' "$LOG_FILE"
 }
 test_failed_soh_export_blocks_the_day() {
     SOH_LOWER_NS=1735603200000000000 SOH_UPPER_NS=1735776000000000000
@@ -690,6 +702,49 @@ test_new_unit_collects_only_recent_days_and_keeps_that_start() {
     START_DATE=2026-12-01
     harvest_cycle
     [[ ! -f $STATE_ROOT/start-from && -d $SPOOL/2026-12-01 ]]
+}
+three_days_collected() {
+    SOH_LOWER_NS=1735603200000000000 SOH_UPPER_NS=1735948800000000000
+    EARLIEST_NS=1735689600000000000 LATEST_NS=1735948799999999999
+    HARVEST_BUDGET_SECONDS=60 START_DATE=''
+    harvest_cycle
+    [[ -d $SPOOL/2025-01-01 && -d $SPOOL/2025-01-03 ]]
+}
+test_several_days_go_in_one_transfer() {
+    three_days_collected
+    drain_pending
+    [[ $(grep -c '^copy ' "$STATE_ROOT/cloud-calls") == 1 ]]
+    [[ $(grep -c "^check .*$REMOTE_DATA " "$STATE_ROOT/cloud-calls") == 1 ]]
+    [[ -f $VERIFIED/2025-01-01.json && -f $VERIFIED/2025-01-02.json && -f $VERIFIED/2025-01-03.json ]]
+    [[ ! -e $SPOOL/.ship && ! -d $SPOOL/2025-01-01 ]]
+    [[ -f $REMOTE_DATA/2025/XX/TEST/BHZ.D/XX.TEST..BHZ.D.2025.003 ]]
+    [[ -f $LOCAL_ARCHIVE/2025/XX/TEST/BHZ.D/XX.TEST..BHZ.D.2025.003 ]]
+}
+test_failed_group_transfer_falls_back_to_single_days() {
+    three_days_collected
+    FAULT=flaky
+    drain_pending
+    [[ -f $VERIFIED/2025-01-01.json && -f $VERIFIED/2025-01-03.json && ! -e $SPOOL/.ship ]]
+}
+test_days_before_start_date_stay_on_disk() {
+    three_days_collected
+    START_DATE=2025-01-03
+    drain_pending
+    [[ -f $VERIFIED/2025-01-03.json && -d $SPOOL/2025-01-01 && ! -e $VERIFIED/2025-01-01.json ]]
+}
+test_no_dropbox_keeps_collected_days_on_disk() {
+    three_days_collected
+    CLOUD_READY=no
+    verify_remote() { return 1; }
+    expect_failure drain_pending
+    [[ -d $SPOOL/2025-01-01 && ! -e $STATE_ROOT/cloud-calls ]] ||
+        ! grep -q '^copy ' "$STATE_ROOT/cloud-calls"
+}
+test_new_unit_with_old_recorder_data_still_collects_it() {
+    EARLIEST_NS=1735689600000000000 LATEST_NS=1735948799999999999
+    HARVEST_BUDGET_SECONDS=60 START_DATE='' FIRST_RUN_DAYS=30
+    harvest_cycle
+    [[ -d $SPOOL/2025-01-01 && -d $SPOOL/2025-01-03 ]]
 }
 test_new_request_revisits_verified_day() {
     batch

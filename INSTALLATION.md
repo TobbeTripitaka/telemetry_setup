@@ -73,12 +73,24 @@ The station reads `tele/<station>/config.txt` at every wake. Useful keys:
 | `RUN_LIMIT_SECONDS` | hard limit of one run since boot (default 7200) |
 | `HARVEST_BUDGET_SECONDS` | time for collecting (exporting to local disk) (default 1800) |
 | `UPLOAD_BUDGET_SECONDS` | time for uploading what is on disk (default 3600) |
+| `UPLOAD_TRANSFERS` | parallel uploads to Dropbox, 1 to 32 (default 8) |
 | `COLLECT_MAX_DAYS` | most days collected per run (default 60) |
 | `FIRST_RUN_DAYS` | a new unit collects only this many recent days (default 30; 0 = all) |
 | `NETWORK_WAIT_SECONDS` | how long to wait for Starlink and Dropbox (default 1200) |
 | `START_DATE` | first UTC day to collect; overrides `FIRST_RUN_DAYS` and can reach further back |
 | `LOCAL_DATA` | `keep` the local copy (oldest verified days are removed only when disk space is low) or `clean` it after upload |
 | `HARVEST_MODE` | `incremental` (default), `reconcile` (resumable full scan, needs `REQUEST_ID`), `reupload` (new `REQUEST_ID`), `range` (`FROM_DATE`, `TO_DATE`) |
+
+To fetch days again, for example to add state-of-health to days already uploaded,
+change the `HARVEST_MODE` line (keep only one) and add the other three. `TO_DATE` is
+the first day NOT fetched. Set it back to `incremental` afterwards.
+
+```text
+HARVEST_MODE=range
+REQUEST_ID=soh-1
+FROM_DATE=2025-01-01
+TO_DATE=2025-02-01
+```
 
 ## Field mode and keeping a computer on
 

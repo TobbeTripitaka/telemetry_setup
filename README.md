@@ -103,4 +103,4 @@ To keep a computer on for upgrades: `sudo tele-maintenance on`; to arm it again:
   computers), [docs/STARLINK.md](docs/STARLINK.md).
 
 If you build a station or find something that can be improved, please get in touch
-or open an issue. Software: `4.3.0`. Record the Git revision as well.
+or open an issue. Software: `4.3.1`. Record the Git revision as well.

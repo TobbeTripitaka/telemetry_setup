@@ -68,6 +68,8 @@ identify_recorder() {
     log "Recorder identified as $RECORDER_SERIAL at $DEVICE"
 }
 
+utc_day() { date -u -d "@$(($1 / 1000000000))" +%F; }
+
 inspect_volumes() {
     local id output lower upper
     EARLIEST_NS=9223372036854775807 LATEST_NS=0 CLOCK_PRESENT=no
@@ -105,4 +107,10 @@ inspect_volumes() {
     (( EARLIEST_NS / 1000000000 >= 946684800 &&
        LATEST_NS / 1000000000 <= now + 86400 )) || return 1
     log "Available volume-union bounds: $EARLIEST_NS .. $LATEST_NS ns"
+    log "Recorder data: $(utc_day "$EARLIEST_NS") to $(utc_day "$LATEST_NS")"
+    if (( SOH_UPPER_NS > 0 )); then
+        log "State-of-health on this recorder: $(utc_day "$SOH_LOWER_NS") to $(utc_day "$SOH_UPPER_NS")"
+    else
+        log "WARNING: the recorder reports no time range for state-of-health; trying to export it anyway"
+    fi
 }

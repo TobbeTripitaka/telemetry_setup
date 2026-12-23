@@ -416,6 +416,14 @@ test_unreadable_soh_without_time_range_is_reported_and_keeps_data() {
     [[ -d $SPOOL/2025-01-01/files && $SOH_EXPORT_DONE == failed ]]
     grep -q 'State-of-health export failed' "$LOG_FILE"
 }
+test_poweroff_units_ignore_the_desktop_shutdown_block() {
+    grep -q 'systemctl --no-block -i poweroff' "$ROOT/systemd/tele.service"
+    grep -qx 'ExecStart=/usr/bin/systemctl --no-block -i poweroff' "$ROOT/systemd/tele-poweroff.service"
+}
+test_field_flags_typed_by_hand_say_how_to_switch_field_mode_on() {
+    prepare_run --enable-field >"$STATE_ROOT/out" 2>&1 && return 1
+    grep -q 'sudo tele-maintenance off' "$STATE_ROOT/out"
+}
 test_failed_soh_export_blocks_the_day() {
     SOH_LOWER_NS=1735603200000000000 SOH_UPPER_NS=1735776000000000000
     export MOCK_HARVEST_MODE=fail

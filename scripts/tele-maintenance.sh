@@ -22,7 +22,7 @@ case ${1:-status} in
         systemctl disable tele.service tele-power-guard.timer >/dev/null 2>&1 || true
         echo "Maintenance mode: this computer will NOT power off by itself."
         echo "A field run that is in progress ends normally and leaves the computer on."
-        echo "When you are done: sudo tele-maintenance off, then shut down (sudo poweroff)."
+        echo "When you are done: sudo tele-maintenance off, then shut down: sudo systemctl poweroff -i"
         ;;
     off|arm)
         [[ -f $ETC/node.conf && -f $ETC/config.txt ]] || { echo "TELE is not installed here." >&2; exit 1; }
@@ -34,7 +34,8 @@ case ${1:-status} in
         fi
         echo "Field mode is armed for the NEXT boot: after each run the computer powers off."
         echo "The computer stays on now, because no timer is running in this boot."
-        echo "Shut it down yourself when you are finished: sudo poweroff"
+        echo "To start a field run now: sudo systemctl reboot -i"
+        echo "To shut down until the next BIOS wake-up: sudo systemctl poweroff -i"
         ;;
     status)
         if armed; then echo "Field mode: ARMED (the computer powers off after each run and at the emergency limit)"

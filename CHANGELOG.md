@@ -1,5 +1,17 @@
 # Changelog
 
+## 4.3.2 (December 2026)
+
+- **Field power-off fix:** both power-off units now use `systemctl -i`. With the
+  automatic desktop login, Ubuntu 26.04 (systemd 257 and later) could refuse the plain
+  power-off, leaving the computer on.
+- Instructions: field mode is switched on with `sudo tele-maintenance off` (no
+  reinstall). `tele.sh --field` and `--enable-field` now say so. Restart and shutdown
+  commands use `systemctl ... -i`.
+- A Starlink that does not answer no longer makes `INSTALL.sh --enable-field` fail.
+- After `tele-maintenance on`, `--once` and the installer work without a restart.
+- SHIPPING.md no longer says the installer sets the computer name and password.
+
 ## 4.3.1 (December 2026)
 
 - Upload: waiting days now go in groups of 8 in one transfer and one check, so all

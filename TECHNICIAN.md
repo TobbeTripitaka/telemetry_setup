@@ -37,42 +37,64 @@ the status email. Check that the email arrived and that Dropbox has a `Nanometri
 folder for this computer. `sudo /opt/tele/current/tele.sh --status` shows the
 folders and the days done.
 
-## 3. Switch on field operation
+## 3. Switch on field mode
 
-Only when the project lead says so. The computer then powers off after every run:
+Only when the project lead says so. In field mode the computer runs once after each
+start and then powers off. No reinstall is needed:
 
 ```bash
-# Run on: the station computer, in the folder.
-sudo bash INSTALL.sh --enable-field
+# Run on: the station computer.
+sudo tele-maintenance off       # "maintenance off" = field mode ON
+sudo tele-maintenance status    # must say ARMED
 ```
 
+Nothing happens yet: field mode starts at the next start of the computer.
+
+## 4. Test field mode once
+
+1. In Dropbox, open `tele/<station>/config.txt` and set the existing line to
+   `EXECUTE=ssh`. After the run the computer then waits 10 minutes for a login before
+   it powers off.
+2. Restart:
+
+```bash
+# Run on: the station computer.
+sudo systemctl reboot -i
+```
+
+3. Watch: the computer starts, runs, sends the email and powers off by itself. To keep
+   it on, run `sudo tele-maintenance on` before it powers off.
+
+## 5. Deploy
+
 Set the BIOS wake-up and test the USB relay as described in
-[INSTALLATION.md](INSTALLATION.md#bios-wake-up-and-the-usb-relay).
+[INSTALLATION.md](INSTALLATION.md#bios-wake-up-and-the-usb-relay). Set `EXECUTE` in
+`config.txt` back to `auto` (or keep `ssh` if you want a maintenance login after each
+run). Then:
 
-## 4. Stop the timers (computer keeps running)
+```bash
+# Run on: the station computer.
+sudo tele-maintenance off
+sudo systemctl poweroff -i
+```
 
-Use this whenever you need the computer to stay on for upgrades or checks. It works
-at any time, also while a run is in progress:
+## 6. Get back in (upgrades, checks)
+
+Start the computer with the power button, open a terminal (or log in with
+`ssh <account>@<tailscale address>`) and run at once:
 
 ```bash
 # Run on: the station computer.
 sudo tele-maintenance on
 ```
 
-Log in over SSH (`ssh <account>@<tailscale address>`, or `mosh` on a weak link).
-When you are done, arm field mode again and switch off:
+It then stays on until you shut it down, also if a run is in progress. When you are
+done, go back to step 5.
 
-```bash
-# Run on: the station computer.
-sudo tele-maintenance off
-sudo poweroff
-```
+Use `sudo systemctl reboot -i` and `sudo systemctl poweroff -i`. A plain `sudo reboot`
+or `sudo poweroff` is refused while the desktop is logged in.
 
-`sudo tele-maintenance status` says whether field mode is armed. Without
-`tele-maintenance on`, a computer that was switched on powers off by itself after at
-most 4 hours.
-
-## 5. Afterwards
+## 7. Afterwards
 
 When the installation has been accepted, delete the folder (it holds passwords):
 

@@ -268,10 +268,10 @@ preflight() {
     CODENAME=$VERSION_CODENAME
     ARCH=$(dpkg --print-architecture)
     [[ $ARCH == amd64 || $ARCH == arm64 ]] || fail 'Supported architecture: amd64/arm64; Harvester must also support it'
-    if systemctl is-active --quiet tele.service || systemctl is-active --quiet tele-power-guard.timer; then
-        fail 'Active field service/timer: arrange controlled bench maintenance first'
+    [[ ! -e /etc/tele/FIELD_ENABLED ]] || fail 'Field mode is on. Run  sudo tele-maintenance on  and then the installer again.'
+    if systemctl is-active --quiet tele.service; then
+        fail 'A field run is in progress: wait for it to finish, then run the installer again'
     fi
-    [[ ! -e /etc/tele/FIELD_ENABLED ]] || fail 'Remove FIELD_ENABLED only in controlled bench maintenance first'
     local startup conflicts='' paths=()
     for startup in /etc/rc.local /etc/crontab /etc/cron.d /var/spool/cron/crontabs \
                    /etc/xdg/autostart /home/*/.config/autostart /root/.config/autostart; do
@@ -859,7 +859,7 @@ check_starlink() {
     else
         if ! STARLINK_ADDRESS=$STARLINK_ADDRESS /opt/tele/current/scripts/STARLINK.sh snow-melt; then
             say 'WARNING: Starlink local API unavailable. Resolve Ethernet routing/firmware access before field deployment.'
-            [[ $ENABLE_FIELD != yes ]] || fail 'Starlink check failed; refusing field activation'
+            note WARN 'Starlink did not answer (normal on a cable or bench network); check it on site'
         fi
     fi
 }
@@ -957,5 +957,7 @@ main() {
     fi
     say 'Verify BIOS wake, USB relay cutoff, native exports and remote access physically.'
     say 'Bench collection: sudo /opt/tele/current/tele.sh --once'
+    [[ $ENABLE_FIELD == yes ]] ||
+        say 'Field mode is off. To switch it on later: sudo tele-maintenance off, then sudo systemctl reboot -i'
 }
 if [[ ${BASH_SOURCE[0]} == "$0" ]]; then main "$@"; fi

@@ -5,7 +5,8 @@
 - **Power:** weekly BIOS wake-up; USB 5 V energizes the Starlink relay; no separate
   power controller. Normal completion, failure and the emergency timer all end in a
   systemd poweroff, but only while `/etc/tele/FIELD_ENABLED` exists
-  (`tele-maintenance on` removes it).
+  (`tele-maintenance on` removes it). Power-off uses `systemctl -i`: since systemd 257
+  a desktop session's shutdown block also applies to root.
 - **Time:** a run is limited by `RUN_LIMIT_SECONDS` (default 2 h); the emergency timer
   requests poweroff 4 h after boot. Harvest, network wait and maintenance window have
   their own budgets inside the run limit.

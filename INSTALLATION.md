@@ -60,7 +60,8 @@ possible setting.
 5. Tests the Dropbox upload and the email, writes `INSTALL-REPORT.txt` and restarts
    the computer one minute later. It does not switch on field mode.
 
-`sudo bash INSTALL.sh --enable-field` arms field mode for the next boot.
+Switch field mode on afterwards with `sudo tele-maintenance off`; see
+[Field mode and keeping a computer on](#field-mode-and-keeping-a-computer-on).
 
 ## Settings in Dropbox
 
@@ -98,16 +99,24 @@ Field mode means: after every run systemd powers the computer off, and an
 independent timer does the same four hours after boot (`EMERGENCY_SECONDS`) even if
 the collector hangs. Both act only while `/etc/tele/FIELD_ENABLED` exists.
 
-```bash
-# Run on: the station computer.
-sudo tele-maintenance on       # stay on, also during a run; nothing powers it off
-sudo tele-maintenance status
-sudo tele-maintenance off      # arm field mode for the next boot, then: sudo poweroff
-```
+| You want | Run on the station computer |
+|---|---|
+| Field mode on (from the next start) | `sudo tele-maintenance off` |
+| Start a field run now | `sudo systemctl reboot -i` |
+| Shut down until the next BIOS wake-up | `sudo systemctl poweroff -i` |
+| Stay on; field mode off | `sudo tele-maintenance on` |
+| See which mode is set | `sudo tele-maintenance status` |
 
-`systemctl disable` alone does not stop a service that is already armed or running;
-use `tele-maintenance on`. The four-hour limit is a shutdown request, not a physical
-power cut: a frozen kernel or firmware is not covered.
+"maintenance off" means field mode on. You never type `tele.sh --field`: only the
+system service runs it. For a first test set `EXECUTE=ssh` in the Dropbox
+`config.txt`, which leaves 10 minutes to log in before power-off.
+
+`-i` matters: the automatic desktop login blocks a plain `sudo reboot` or
+`sudo poweroff` on Ubuntu 26.04. TELE's own power-off uses `-i` for the same reason.
+
+To run the installer again on a computer in field mode, run
+`sudo tele-maintenance on` first. The four-hour limit is a shutdown request, not a
+physical power cut: a frozen kernel or firmware is not covered.
 
 ## Checking a station
 
@@ -119,7 +128,7 @@ sudo /opt/tele/current/tele.sh --once      # one real run, does not power off
 ```
 
 Per-day line in the run log: `Verified in Dropbox: 2024-03-01 (data 3, logs 1, soh 28, other 0;
-40 MiB; export 12 s, upload 25 s, verify and receipts 3 s)`. `soh 0` is normal for days before the recorder's SOH volume starts.
+40 MiB; export 2 s, upload 25 s, verify 3 s)`. `soh 0` is normal for days before the recorder's SOH volume starts.
 Logs are in `/var/log/tele/<station>/` and in Dropbox `tele_logfiles/`; one receipt
 per day (`json`, `dropbox.sum`, `harvest.log`) is in `tele_logfiles/harvest/`.
 `uploaded.csv` (same two places) has one line per verified day: the record of what has

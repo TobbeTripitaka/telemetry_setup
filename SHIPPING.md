@@ -224,8 +224,8 @@ reliable bench power; this is not an unattended field run.
 
 **With a ready-made bundle** (the usual case): unzip the folder on the Desktop,
 connect the internet (Starlink or cable) and the recorder, and run
-`sudo bash INSTALL.sh` from inside it. It covers steps 2 to 5 below, sets the
-computer name, account and password, restarts the computer when it is done and
+`sudo bash INSTALL.sh` from inside it. It covers steps 2 to 5 below (the computer
+keeps its name, account and password), restarts the computer when it is done and
 leaves `INSTALL-REPORT.txt`: send that file back. Then continue with step 6.
 
 1. Review the handover record and resolve login, disk-unlock, networking and
@@ -243,8 +243,9 @@ leaves `INSTALL-REPORT.txt`: send that file back. Then continue with step 6.
    policy and credential issues before relying on remote maintenance.
 8. Complete the recorder, interruption-recovery and physical power/wake checks
    in [docs/DESIGN.md](docs/DESIGN.md).
-9. Only after acceptance, enable the approved field service and emergency timer
-   for a controlled next boot. Record the installed revision and test results.
+9. Only after acceptance, switch on field mode (`sudo tele-maintenance off`) and test
+   one start with `sudo systemctl reboot -i`; see [TECHNICIAN.md](TECHNICIAN.md).
+   Record the installed revision and test results.
 
 After installation, the bench commands are:
 
@@ -257,10 +258,8 @@ sudo /opt/tele/current/tele.sh --check
 sudo /opt/tele/current/tele.sh --once
 ```
 
-Bench commands refuse to run while the field collector or emergency timer is
-active. If an unexpectedly configured machine already has those services
-running, arrange controlled maintenance rather than casually stopping the
-collector: stopping the field service can request poweroff.
+Bench commands refuse to run while a field run or an armed emergency timer is
+active. Run `sudo tele-maintenance on` first; do not stop the services by hand.
 
 Do not treat successful software installation or local automated tests as
 acceptance of the assembled station. Before deployment, verify the real recorder,

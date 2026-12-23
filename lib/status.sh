@@ -46,7 +46,7 @@ status_report() {
     if [[ -e ${CONFIG_DIR:-/etc/tele}/FIELD_ENABLED ]]; then
         printf 'Mode: field mode is ON (powers off after each run; keep it on with: sudo tele-maintenance on)\n'
     else
-        printf 'Mode: bench (field mode off; the computer stays on)\n'
+        printf 'Mode: bench (field mode off; the computer stays on). Switch on: sudo tele-maintenance off\n'
     fi
     printf 'Free disk: %s MiB\n' "$(free_mib 2>/dev/null || echo unknown)"
     latest=$(ls -1t "$LOG_ROOT"/*.log 2>/dev/null | head -n1 || true)

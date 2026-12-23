@@ -17,6 +17,9 @@ prepare_run() {
             --check|--once|--field)
                 [[ -z $RUN_MODE ]] || { usage; return 64; }
                 RUN_MODE=${1#--}; shift ;;
+            --enable-field)
+                die "To switch on field mode: sudo tele-maintenance off, then: sudo systemctl reboot -i"
+                return 64 ;;
             --config-dir)
                 [[ $# -ge 2 && $2 == /* ]] || return 64
                 CONFIG_DIR=${2%/}; shift 2 ;;
@@ -28,13 +31,14 @@ prepare_run() {
     [[ $EUID == 0 ]] || { die "Use sudo for station configuration and recorder access"; return 1; }
     if [[ $RUN_MODE == field ]]; then
         [[ $CONFIG_DIR == /etc/tele && ${TELE_FIELD_SERVICE:-} == 1 ]] ||
-            { die "Field runs must be started by tele.service"; return 1; }
+            { die "--field is only for the system at boot. To switch on field mode: sudo tele-maintenance off, then: sudo systemctl reboot -i"; return 1; }
         systemctl is-active --quiet tele-power-guard.timer ||
             { die "Emergency shutdown timer is not active"; return 1; }
     else
+        # A timer left running after `tele-maintenance on` cannot power off (no marker).
         if systemctl is-active --quiet tele.service ||
-           systemctl is-active --quiet tele-power-guard.timer; then
-            die "A field service/timer is active. Arrange controlled maintenance first."
+           { [[ -e $CONFIG_DIR/FIELD_ENABLED ]] && systemctl is-active --quiet tele-power-guard.timer; }; then
+            die "A field run or emergency timer is active. First run: sudo tele-maintenance on"
             return 1
         fi
     fi

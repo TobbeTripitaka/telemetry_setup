@@ -83,8 +83,9 @@ samples but not always identical bytes.
 | Technician | Installs, tests one run, keeps the computer on for upgrades | [TECHNICIAN.md](TECHNICIAN.md) |
 | Project lead | Sets the BIOS wake-up, tests the USB relay, switches field mode on | [BIOS wake-up and the USB relay](INSTALLATION.md#bios-wake-up-and-the-usb-relay) |
 
-To keep a computer on for upgrades: `sudo tele-maintenance on`; to arm it again:
-`sudo tele-maintenance off`.
+Field mode is switched on with `sudo tele-maintenance off` and takes effect at the next
+start (`sudo systemctl reboot -i`). To keep a computer on for upgrades:
+`sudo tele-maintenance on`.
 
 ## Repository
 
@@ -103,4 +104,4 @@ To keep a computer on for upgrades: `sudo tele-maintenance on`; to arm it again:
   computers), [docs/STARLINK.md](docs/STARLINK.md).
 
 If you build a station or find something that can be improved, please get in touch
-or open an issue. Software: `4.3.1`. Record the Git revision as well.
+or open an issue. Software: `4.3.2`. Record the Git revision as well.

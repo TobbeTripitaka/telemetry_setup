@@ -6,4 +6,5 @@ ConditionPathExists=/etc/tele/FIELD_ENABLED
 
 [Service]
 Type=oneshot
-ExecStart=/usr/bin/systemctl --no-block poweroff
+# -i: ignore shutdown blocks (desktop session, package tools); this is the last resort.
+ExecStart=/usr/bin/systemctl --no-block -i poweroff
